@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boss Attendance Tracker</title>
+<style>
+  :root {
+    --bg: #eceff1; --surface: #ffffff; --ink: #1b2a30; --muted: #5d7077; --line: #cdd6da;
+    --accent: #0f6b7a; --good: #2e7d4f; --mid: #b7791f; --low: #b3392f; --head: #dfe7ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1a1e; --surface: #162a30; --ink: #e6f0f2; --muted: #93aab0; --line: #2a434b;
+      --accent: #4fc3d4; --good: #5cc98a; --mid: #e3b04b; --low: #ef7d72; --head: #1d363e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Georgia, "Times New Roman", serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
+  .controls > div { flex: 1 1 260px; display: grid; gap: 6px; align-content: start; }
+  label { font-size: .85rem; color: var(--muted); }
+  input[type=text], input[type=date], input[type=number], textarea, select {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; width: 100%;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff; white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { button { color: #06181c; } }
+  button.ghost { background: transparent; color: var(--accent); }
+  button.small { padding: 2px 7px; font-size: .78rem; }
+  input:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar select, .toolbar input[type=text] { width: auto; }
+  .toolbar .grow { flex: 1 1 160px; }
+  .stats { color: var(--muted); font-size: .9rem; margin: 6px 0 10px; }
+  .wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+  th { background: var(--head); font-weight: normal; vertical-align: bottom; }
+  th.first, td.first { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; border-right: 1px solid var(--line); min-width: 140px; }
+  th.first { background: var(--head); z-index: 2; }
+  tfoot td.first { background: var(--head); }
+  .nm { display: block; font-weight: 600; max-width: 120px; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 4px; }
+  .dt { display: block; font-size: .78rem; color: var(--muted); }
+  td input[type=checkbox] { width: 22px; height: 22px; cursor: pointer; accent-color: var(--accent); }
+  .pct { font-weight: 700; }
+  .good { color: var(--good); } .mid { color: var(--mid); } .low { color: var(--low); }
+  tfoot td { background: var(--head); font-size: .9rem; }
+  .typeblock { margin-bottom: 24px; }
+  .typeblock h2 { font-size: 1.25rem; margin: 0 0 6px; }
+  .typeblock h2 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto; z-index: 50; }
+  .modal[hidden] { display: none; }
+  .modalbox { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: 100%; max-width: 640px; }
+  .modalbox h2 { margin: 0 0 2px; font-size: 1.3rem; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); margin: 10px 0; }
+  .drop.over { border-color: var(--accent); color: var(--ink); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .thumb { position: relative; }
+  .thumb img { height: 90px; display: block; border-radius: 6px; border: 1px solid var(--line); }
+  .thumb button { position: absolute; top: 3px; right: 3px; padding: 0 6px; line-height: 1.5; background: var(--surface); }
+  .shotfig { margin: 0 0 18px; }
+  .shotfig figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .9rem; }
+  .shotfig img { display: block; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+  #preview { max-width: 100%; max-height: 220px; display: block; margin: 8px auto; border-radius: 6px; border: 1px solid var(--line); }
+  .mrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .mrow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: .85rem; }
+  .group h3 { font-size: 1rem; margin: 14px 0 4px; }
+  .mActions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .authbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -8px 0 14px; font-size: .9rem; color: var(--muted); }
+  .authbar[hidden] { display: none; }
+  .yes { color: var(--good); font-weight: 700; font-size: 1.15rem; }
+  .no { color: var(--muted); }
+  body.readonly .adminonly { display: none !important; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .rankgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .rankgrid label.sel { display: grid; gap: 2px; }
+  td.money, th.money { text-align: right; font-variant-numeric: tabular-nums; }
+  #payroll h2 { margin: 0 0 4px; font-size: 1.25rem; }
+  .paytype { margin: 20px 0; }
+  .paytype h3 { font-size: 1.1rem; margin: 0 0 6px; }
+  .paytype h3 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .tg { margin-right: 8px; padding: 0 9px; min-width: 30px; }
+  h2 .tg, h3 .tg { font-size: .9rem; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Welcome BloodMoon member!</h1>
+  <p class="sub">Attendance is calculated for the week you pick.</p>
+  <div class="authbar" id="authbar" hidden></div>
+  <p class="hint" id="cloudMsg" role="status" hidden></p>
+
+  <details class="panel adminonly" id="addPanel"><summary>Add players or bosses</summary>
+  <div class="controls" style="margin-top:8px">
+    <div>
+      <label for="newPlayers">Add players (one IGN per line, or separated by commas)</label>
+      <textarea id="newPlayers" placeholder="PlayerOne&#10;PlayerTwo&#10;PlayerThree"></textarea>
+      <div><button id="addPlayers" type="button">Add players</button></div>
+    </div>
+    <div>
+      <label for="bossType">Attendance type</label>
+      <select id="bossType"></select>
+      <label for="bossName">Boss name</label>
+      <input id="bossName" type="text" maxlength="40" placeholder="Boss name">
+      <label for="bossDate">Date</label>
+      <input id="bossDate" type="date">
+      <div><button id="addBoss" type="button">Add boss</button></div>
+    </div>
+  </div>
+  </details>
+
+  <div class="toolbar">
+    <label for="week">Week</label>
+    <select id="week"></select>
+    <label for="weekStart" class="adminonly">Week starts on</label>
+    <select id="weekStart" class="adminonly">
+      <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+      <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
+      <option value="0">Sunday</option>
+    </select>
+    <label for="typeFilter">Show</label>
+    <select id="typeFilter"></select>
+    <label for="view">Layout</label>
+    <select id="view">
+      <option value="bosses">Bosses as rows</option>
+      <option value="players">Players as rows</option>
+    </select>
+  </div>
+  <div class="toolbar">
+    <input class="grow" id="search" type="text" placeholder="Search player" aria-label="Search player">
+    <select id="sort" aria-label="Sort players">
+      <option value="added">Order added</option>
+      <option value="name">Name A–Z</option>
+      <option value="pctDesc" selected>Highest attendance</option>
+      <option value="pctAsc">Lowest attendance</option>
+    </select>
+    <select id="attFilter" aria-label="Filter players by attendance">
+      <option value="all">All attendance</option>
+      <option value="ge75">75% and above</option>
+      <option value="lt75">Below 75%</option>
+      <option value="mid">50% to 74%</option>
+      <option value="lt50">Below 50%</option>
+      <option value="zero">0% (never attended)</option>
+    </select>
+    <label class="hint" style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="hideZero"> Hide 0%</label>
+    <button class="ghost adminonly" id="importBtn" type="button">Import screenshots</button>
+    <button class="ghost" id="exportCsv" type="button">Export CSV</button>
+    <button class="ghost adminonly" id="lockBtn" type="button">Lock attendance</button>
+    <button class="ghost" id="collapseAll" type="button">Collapse all</button>
+    <button class="ghost" id="expandAll" type="button">Expand all</button>
+    <button id="payLink" type="button">Payroll and combat power →</button>
+    <button class="ghost adminonly" id="backup" type="button">Backup file</button>
+    <button class="ghost adminonly" id="restoreBtn" type="button">Restore backup</button>
+    <input id="restoreFile" type="file" accept="application/json" hidden>
+  </div>
+  <p class="stats" id="stats"></p>
+  <p class="hint adminonly" id="lockNote" hidden>Attendance is locked. Click "Unlock attendance" to add or change bosses, dates, players and tick boxes.</p>
+
+  <div id="tableWrap"></div>
+
+
+  <details style="margin-top:16px" class="panel adminonly">
+    <summary>Reset everything</summary>
+    <p class="stats">This deletes all players, bosses and check marks in this browser.</p>
+    <button class="ghost" id="reset" type="button">Delete all data</button>
+  </details>
+  <p class="stats" id="saveNote"></p>
+</main>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="modalbox">
+    <h2 id="mTitle">Import attendance from screenshots</h2>
+    <label for="mBossSel" class="hint">Boss to mark attendance for</label>
+    <select id="mBossSel"></select>
+    <div class="drop" id="drop" tabindex="0">
+      Paste screenshots (Ctrl+V), drop images here, or
+      <button class="ghost small" id="pickBtn" type="button">choose files</button>
+      <input id="imgFile" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <p class="stats" id="status" aria-live="polite"></p>
+    <div id="results"></div>
+    <label id="saveShotRow" class="hint" hidden><input type="checkbox" id="saveShot" checked> Save these screenshots with the boss so members can view them</label>
+    <label id="replaceRow" class="hint" hidden><input type="checkbox" id="replaceMarks"> Clear existing check marks for this boss first</label>
+    <div class="mActions">
+      <button id="applyBtn" type="button" hidden>Apply check marks</button>
+      <button class="ghost" id="closeBtn" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="shotModal" hidden role="dialog" aria-modal="true" aria-labelledby="shotTitle">
+  <div class="modalbox" style="max-width:980px">
+    <h2 id="shotTitle">Attendance screenshots</h2>
+    <p class="stats" id="shotInfo"></p>
+    <p class="stats" id="shotStatus" aria-live="polite"></p>
+    <div id="shotList" style="overflow:auto;max-height:70vh"></div>
+    <div class="mActions">
+      <button class="ghost adminonly" id="shotAddMore" type="button">Add more</button>
+      <button class="ghost" id="shotClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="saModal" hidden role="dialog" aria-modal="true" aria-labelledby="saTitle">
+  <div class="modalbox">
+    <h2 id="saTitle">Add screenshots to a boss</h2>
+    <label for="saBossSel" class="hint">Boss</label>
+    <select id="saBossSel"></select>
+    <div class="drop" id="saDrop" tabindex="0">
+      Paste screenshots (Ctrl+V), drop images here, or
+      <button class="ghost small" id="saPick" type="button">choose files</button>
+      <input id="saFile" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="thumbs" id="saThumbs"></div>
+    <p class="stats" id="saStatus" aria-live="polite"></p>
+    <div class="mActions">
+      <button id="saSave" type="button" hidden>Save screenshot</button>
+      <button class="ghost" id="saClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder. Upload shared.js to GitHub next to this file, then reload.</p>'); }</script>
+<script>
+/* The Firebase settings and the admin emails now live in shared.js (one place for both pages). */
+var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
+(function () {
+  var KEY = "bossAttendance.v1";
+  var TYPES = BM.TYPES;
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, view: "bosses", week: "latest", typeFilter: "all", locked: false, collapsed: {} };
+  function migrate() {
+    state.bosses.forEach(function (b) { if (b.type === "Bahel") b.type = "Rift"; });
+    if (state.typeFilter === "Bahel") state.typeFilter = "Rift";
+    state.bosses.forEach(function (b) { if (TYPES.indexOf(b.type) === -1) b.type = TYPES[0]; });
+    if (state.typeFilter !== "all" && TYPES.indexOf(state.typeFilter) === -1) state.typeFilter = "all";
+    state.locked = !!state.locked;
+    if (!state.collapsed || typeof state.collapsed !== "object") state.collapsed = {};
+  }
+  var $ = function (id) { return document.getElementById(id); };
+
+  var CLOUD = !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey.indexOf("PASTE") === -1);
+  var canEdit = !CLOUD;
+  var UIKEY = "bossAttendance.ui.v1";
+  var cloud = { ready: false, loaded: false, marksLoaded: false, allowWipe: false, cache: {}, rosterExists: null, seeded: false, user: null };
+
+  function load() {
+    if (CLOUD) {
+      try {
+        var u = JSON.parse(localStorage.getItem(UIKEY));
+        if (u) { state.view = u.view || state.view; state.week = u.week || "latest"; state.typeFilter = u.typeFilter || "all"; state.hideZero = !!u.hideZero; state.collapsed = u.collapsed || {}; }
+      } catch (e) {}
+      migrate();
+      return;
+    }
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.players && s.bosses && s.marks) {
+        state = s;
+        if (state.weekStart === undefined) state.weekStart = 1;
+        if (!state.view) state.view = "bosses";
+        if (!state.week) state.week = "latest";
+        if (!state.typeFilter) state.typeFilter = "all";
+        migrate();
+      }
+    } catch (e) {}
+  }
+  function save() {
+    if (!CLOUD) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} return; }
+    try { localStorage.setItem(UIKEY, JSON.stringify({ view: state.view, week: state.week, typeFilter: state.typeFilter, hideZero: !!state.hideZero, collapsed: state.collapsed })); } catch (e) {}
+    syncUp();
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function esc(s) { return BM.esc(s); }
+  function mk(p, b) { return p + "|" + b; }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function short(s) { return new Date(s + "T00:00").toLocaleDateString([], { month: "short", day: "numeric" }); }
+  function longDate(s) { return new Date(s + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }); }
+
+  /* ---------- Weeks ---------- */
+  function weekOf(dateStr) { return BM.weekOf(state, dateStr); }
+  function weekLabel(key) { return BM.weekLabel(state, key); }
+  function weekKeys() { return BM.weekKeys(state); }
+  function currentWeek() {
+    var keys = weekKeys();
+    if (state.week === "all") return "all";
+    if (keys.indexOf(state.week) === -1) return keys.length ? keys[0] : "all";
+    return state.week;
+  }
+  function shownBosses(type) {
+    var w = currentWeek();
+    var list = state.bosses.filter(function (b) { return b.type === type && (w === "all" || weekOf(b.date) === w); });
+    return list.slice().sort(function (a, b) { return (a.date || "9999").localeCompare(b.date || "9999"); });
+  }
+
+  /* ---------- Calculations ---------- */
+  function attended(p, bosses) { return BM.attended(state, p, bosses); }
+  function pct(p, bosses) { return BM.pct(state, p, bosses); }
+  function cls(v) { return BM.cls(v); }
+
+  function visiblePlayers(bosses) {
+    var q = $("search").value.trim().toLowerCase();
+    var f = $("attFilter").value, n = bosses.length;
+    function attOk(p) {
+      if (f === "all") return true;
+      var a100 = attended(p, bosses) * 100;
+      if (f === "ge75") return n > 0 && a100 >= 75 * n;
+      if (f === "lt75") return n === 0 || a100 < 75 * n;
+      if (f === "mid") return n > 0 && a100 >= 50 * n && a100 < 75 * n;
+      if (f === "lt50") return n === 0 || a100 < 50 * n;
+      if (f === "zero") return a100 === 0;
+      return true;
+    }
+    var list = state.players.filter(function (p) {
+      if (state.hideZero && attended(p, bosses) === 0) return false;
+      return (!q || p.name.toLowerCase().indexOf(q) !== -1) && attOk(p);
+    });
+    var m = $("sort").value;
+    if (m === "name") list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    if (m === "pctDesc") list.sort(function (a, b) { return pct(b, bosses) - pct(a, bosses) || a.name.localeCompare(b.name); });
+    if (m === "pctAsc") list.sort(function (a, b) { return pct(a, bosses) - pct(b, bosses) || a.name.localeCompare(b.name); });
+    return list;
+  }
+
+  /* ---------- Rendering ---------- */
+  function isCollapsed(key, def) { return state.collapsed && key in state.collapsed ? !!state.collapsed[key] : !!def; }
+  function tgBtn(key, label, col) {
+    return '<button class="ghost small tg" data-tg="' + key + '" aria-expanded="' + (!col) + '" aria-label="' + (col ? "Show " : "Hide ") + esc(label) + '">' + (col ? "▸" : "▾") + '</button>';
+  }
+  function lockedMsg() { window.alert('Attendance is locked. Click "Unlock attendance" first to make changes.'); }
+  function applyLockUI() {
+    var lk = !!state.locked;
+    $("lockBtn").textContent = lk ? "Unlock attendance" : "Lock attendance";
+    $("lockNote").hidden = !lk;
+    ["newPlayers", "addPlayers", "bossType", "bossName", "bossDate", "addBoss", "importBtn", "restoreBtn", "reset"].forEach(function (id) { $(id).disabled = lk; });
+  }
+  function bossHead(b) {
+    return '<span class="nm" title="' + esc(b.name) + '">' + esc(b.name) + '</span>' +
+      '<span class="dt">' + (b.date ? longDate(b.date) : "no date") + '</span>';
+  }
+  function bossButtons(b) {
+    var h = "", n = shotIdsOf(b).length;
+    if (CLOUD && n) h += '<button class="ghost small" data-act="viewShot" data-id="' + b.id + '">' + (n > 1 ? "View screenshots (" + n + ")" : "View screenshot") + '</button> ';
+    if (!canEdit) return h;
+    var shotAdd = CLOUD ? '<button class="ghost small" data-act="addShot" data-id="' + b.id + '">Add screenshots</button> ' : "";
+    if (state.locked) return h + shotAdd;
+    return h + '<button class="ghost small" data-act="import" data-id="' + b.id + '">Import screenshots</button> ' + shotAdd +
+      '<button class="ghost small" data-act="editBoss" data-id="' + b.id + '">Edit</button> ' +
+      '<button class="ghost small" data-act="delBoss" data-id="' + b.id + '" aria-label="Delete boss ' + esc(b.name) + '">✕</button>';
+  }
+  function playerButtons(p) {
+    if (!canEdit || state.locked) return "";
+    return '<button class="ghost small" data-act="delPlayer" data-id="' + p.id + '" aria-label="Delete ' + esc(p.name) + '">✕</button>';
+  }
+  function box(p, b) {
+    if (!canEdit) {
+      return state.marks[mk(p.id, b.id)]
+        ? '<span class="yes" role="img" aria-label="' + esc(p.name) + ' present for ' + esc(b.name) + '">✓</span>'
+        : '<span class="no" role="img" aria-label="' + esc(p.name) + ' absent for ' + esc(b.name) + '">–</span>';
+    }
+    return '<input type="checkbox" data-p="' + p.id + '" data-b="' + b.id + '"' + (state.marks[mk(p.id, b.id)] ? " checked" : "") + (state.locked ? " disabled" : "") +
+      ' aria-label="' + esc(p.name) + ' present for ' + esc(b.name) + '">';
+  }
+
+  function renderSelects() {
+    var keys = ["all"].concat(weekKeys());
+    $("week").innerHTML = keys.map(function (k) {
+      return '<option value="' + k + '">' + weekLabel(k) + '</option>';
+    }).join("");
+    $("week").value = currentWeek();
+    $("weekStart").value = String(state.weekStart);
+    $("view").value = state.view;
+    $("typeFilter").value = state.typeFilter;
+  }
+
+  function buildTable(bosses, players) {
+    if (state.view === "bosses") {
+      return '<table><thead><tr><th class="first">Boss / Date</th>' +
+        players.map(function (p) { return '<th><span class="nm" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' + playerButtons(p) + '</th>'; }).join("") +
+        '<th>Present</th></tr></thead><tbody>' +
+        bosses.map(function (b) {
+          var n = state.players.filter(function (p) { return state.marks[mk(p.id, b.id)]; }).length;
+          return '<tr><td class="first">' + bossHead(b) + '<div style="margin-top:4px">' + bossButtons(b) + '</div></td>' +
+            players.map(function (p) { return '<td>' + box(p, b) + '</td>'; }).join("") +
+            '<td>' + n + '</td></tr>';
+        }).join("") +
+        '</tbody><tfoot><tr><td class="first">Attended</td>' +
+        players.map(function (p) { return '<td>' + attended(p, bosses) + ' / ' + bosses.length + '</td>'; }).join("") + '<td></td></tr>' +
+        '<tr><td class="first">Attendance %</td>' +
+        players.map(function (p) { var v = pct(p, bosses); return '<td class="pct ' + cls(v) + '">' + v.toFixed(1) + '%</td>'; }).join("") +
+        '<td></td></tr></tfoot></table>';
+    }
+    return '<table><thead><tr><th class="first">Player (IGN)</th>' +
+      bosses.map(function (b) { return '<th>' + bossHead(b) + bossButtons(b) + '</th>'; }).join("") +
+      '<th>Attended</th><th>Attendance</th></tr></thead><tbody>' +
+      players.map(function (p) {
+        var v = pct(p, bosses);
+        return '<tr><td class="first"><strong>' + esc(p.name) + '</strong> ' + playerButtons(p) + '</td>' +
+          bosses.map(function (b) { return '<td>' + box(p, b) + '</td>'; }).join("") +
+          '<td>' + attended(p, bosses) + ' / ' + bosses.length + '</td>' +
+          '<td class="pct ' + cls(v) + '">' + v.toFixed(1) + '%</td></tr>';
+      }).join("") +
+      '</tbody><tfoot><tr><td class="first">Present per boss</td>' +
+      bosses.map(function (b) {
+        return '<td>' + state.players.filter(function (p) { return state.marks[mk(p.id, b.id)]; }).length + '</td>';
+      }).join("") + '<td></td><td></td></tr></tfoot></table>';
+  }
+
+  function render() {
+    renderSelects();
+    applyLockUI();
+    $("addPanel").open = !isCollapsed("add", !!(state.players.length && state.bosses.length));
+    $("hideZero").checked = !!state.hideZero;
+    var root = $("tableWrap");
+    if (!state.players.length || !state.bosses.length) {
+      var emptyMsg = (CLOUD && !cloud.loaded) ? "Loading attendance…" : (canEdit ? "Add at least one player and one boss to start tracking. Open \"Add players or bosses\" above." : "No attendance has been posted yet.");
+      root.innerHTML = '<div class="wrap"><div class="empty">' + emptyMsg + '</div></div>';
+      $("stats").textContent = state.players.length + " players · " + state.bosses.length + " bosses";
+      return;
+    }
+    var types = state.typeFilter === "all" ? TYPES : [state.typeFilter];
+    root.innerHTML = types.map(function (t) {
+      var bosses = shownBosses(t);
+      var players = visiblePlayers(bosses);
+      var avg = state.players.length ? state.players.reduce(function (s, p) { return s + pct(p, bosses); }, 0) / state.players.length : 0;
+      var zeroN = state.hideZero ? state.players.filter(function (p) { return attended(p, bosses) === 0; }).length : 0;
+      var meta = bosses.length ? bosses.length + ' bosses · average attendance ' + avg.toFixed(1) + '%' + (zeroN ? ' · ' + zeroN + ' players at 0% hidden' : '') : '';
+      var tkey = "att:" + t, tcol = isCollapsed(tkey, false);
+      return '<section class="typeblock"><h2>' + tgBtn(tkey, t, tcol) + t + '<span class="meta">' + meta + '</span></h2>' + (tcol ? "" : '<div class="wrap">') +
+        (tcol ? "" : bosses.length ? (players.length ? buildTable(bosses, players) : '<div class="empty">No players match this filter.</div>') : '<div class="empty">No ' + t + ' bosses in this week.</div>') +
+        (tcol ? "" : '</div>') + '</section>';
+    }).join("");
+    $("stats").textContent = weekLabel(currentWeek()) + " · " + state.players.length + " players";
+  }
+
+  function rerender() {
+    var xs = Array.prototype.map.call(document.querySelectorAll("#tableWrap .wrap"), function (w) { return w.scrollLeft; });
+    render();
+    Array.prototype.forEach.call(document.querySelectorAll("#tableWrap .wrap"), function (w, i) { w.scrollLeft = xs[i] || 0; });
+  }
+
+  /* ---------- Events ---------- */
+  $("addPlayers").addEventListener("click", function () {
+    if (state.locked) { lockedMsg(); return; }
+    var names = $("newPlayers").value.split(/[\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var have = {};
+    state.players.forEach(function (p) { have[p.name.toLowerCase()] = true; });
+    names.forEach(function (n) {
+      if (!have[n.toLowerCase()]) { state.players.push({ id: uid(), name: n }); have[n.toLowerCase()] = true; }
+    });
+    $("newPlayers").value = ""; save(); render();
+  });
+
+  $("addBoss").addEventListener("click", function () {
+    if (state.locked) { lockedMsg(); return; }
+    var n = $("bossName").value.trim();
+    if (!n) return;
+    var d = $("bossDate").value || iso(new Date());
+    state.bosses.push({ id: uid(), name: n, date: d, type: $("bossType").value });
+    state.week = weekOf(d);
+    $("bossName").value = "";
+    save(); render();
+  });
+
+  $("tableWrap").addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.type !== "checkbox") return;
+    if (state.locked) { t.checked = !t.checked; lockedMsg(); return; }
+    var key = mk(t.getAttribute("data-p"), t.getAttribute("data-b"));
+    if (t.checked) state.marks[key] = true; else delete state.marks[key];
+    save(); rerender();
+  });
+
+  $("tableWrap").addEventListener("click", function (e) {
+    var tg = e.target.closest("button[data-tg]");
+    if (tg) { var tk = tg.getAttribute("data-tg"); state.collapsed[tk] = !isCollapsed(tk, false); save(); rerender(); return; }
+    var b = e.target.closest("button[data-act]");
+    if (!b) return;
+    var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
+    if (state.locked && act !== "viewShot" && act !== "addShot") { lockedMsg(); return; }
+    if (act === "import") { openImport(id); return; }
+    if (act === "viewShot") { openShot(id); return; }
+    if (act === "addShot") { openAddShot(id); return; }
+    if (act === "delPlayer") {
+      var p = state.players.filter(function (x) { return x.id === id; })[0];
+      if (!p || !window.confirm("Delete " + p.name + " and their attendance?")) return;
+      state.players = state.players.filter(function (x) { return x.id !== id; });
+      Object.keys(state.marks).forEach(function (k) { if (k.indexOf(id + "|") === 0) delete state.marks[k]; });
+    }
+    if (act === "delBoss") {
+      var bo = state.bosses.filter(function (x) { return x.id === id; })[0];
+      if (!bo || !window.confirm("Delete boss \"" + bo.name + "\" and its attendance?")) return;
+      state.bosses = state.bosses.filter(function (x) { return x.id !== id; });
+      Object.keys(state.marks).forEach(function (k) { if (k.split("|")[1] === id) delete state.marks[k]; });
+      removeBossShots(bo);
+    }
+    if (act === "editBoss") {
+      var eb = state.bosses.filter(function (x) { return x.id === id; })[0];
+      if (!eb) return;
+      var nn = window.prompt("Boss name:", eb.name);
+      if (nn === null) return;
+      var nd = window.prompt("Date (YYYY-MM-DD):", eb.date || "");
+      if (nd === null) return;
+      var nt = window.prompt("Type (" + TYPES.join(", ") + "):", eb.type);
+      if (nt === null) return;
+      if (nn.trim()) eb.name = nn.trim();
+      TYPES.forEach(function (t) { if (t.toLowerCase() === nt.trim().toLowerCase()) eb.type = t; });
+      if (/^\d{4}-\d{2}-\d{2}$/.test(nd.trim())) eb.date = nd.trim();
+    }
+    save(); rerender();
+  });
+
+  $("week").addEventListener("change", function () { state.week = $("week").value; save(); render(); });
+  $("weekStart").addEventListener("change", function () { state.weekStart = Number($("weekStart").value); state.week = "latest"; save(); render(); });
+  $("typeFilter").addEventListener("change", function () { state.typeFilter = $("typeFilter").value; save(); render(); });
+  $("view").addEventListener("change", function () { state.view = $("view").value; save(); render(); });
+  $("search").addEventListener("input", render);
+  $("sort").addEventListener("change", render);
+  $("hideZero").addEventListener("change", function () { state.hideZero = $("hideZero").checked; save(); render(); });
+  $("attFilter").addEventListener("change", function () {
+    if ($("attFilter").value !== "all") $("sort").value = "pctDesc";
+    render();
+  });
+
+  /* ---------- Export / backup ---------- */
+  function download(name, text, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  $("exportCsv").addEventListener("click", function () {
+    function q(s) { return '"' + String(s).replace(/"/g, '""') + '"'; }
+    var types = state.typeFilter === "all" ? TYPES : [state.typeFilter];
+    var rows = [];
+    types.forEach(function (t) {
+      var bosses = shownBosses(t);
+      if (!bosses.length) return;
+      rows.push(q(t));
+      rows.push(["IGN"].concat(bosses.map(function (b) { return b.name + (b.date ? " (" + b.date + ")" : ""); }), ["Attended", "Total bosses", "Attendance %"]).map(q).join(","));
+      state.players.forEach(function (p) {
+        rows.push([p.name].concat(bosses.map(function (b) { return state.marks[mk(p.id, b.id)] ? "1" : "0"; }),
+          [attended(p, bosses), bosses.length, pct(p, bosses).toFixed(1)]).map(q).join(","));
+      });
+      rows.push("");
+    });
+    download("attendance-" + currentWeek() + ".csv", rows.join("\r\n"), "text/csv");
+  });
+  $("backup").addEventListener("click", function () {
+    download("attendance-backup-" + iso(new Date()) + ".json", JSON.stringify(state), "application/json");
+  });
+  $("restoreBtn").addEventListener("click", function () { $("restoreFile").click(); });
+  $("restoreFile").addEventListener("change", function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    if (state.locked) { e.target.value = ""; lockedMsg(); return; }
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var s = JSON.parse(r.result);
+        if (!s.players || !s.bosses || !s.marks) throw new Error("bad");
+        if (!window.confirm("Replace the current data with this backup?")) return;
+        state = s;
+        if (state.weekStart === undefined) state.weekStart = 1;
+        if (!state.view) state.view = "bosses";
+        state.week = "latest";
+        migrate();
+        save(); render();
+      } catch (err) { window.alert("That file is not a valid backup."); }
+    };
+    r.readAsText(f);
+    e.target.value = "";
+  });
+  $("reset").addEventListener("click", function () {
+    if (state.locked) { lockedMsg(); return; }
+    if (!window.confirm("Delete ALL players, bosses and check marks?")) return;
+    state.bosses.forEach(removeBossShots);
+    state = { players: [], bosses: [], marks: {}, weekStart: state.weekStart, view: state.view, week: "latest", typeFilter: state.typeFilter, hideZero: state.hideZero, collapsed: state.collapsed, locked: false };
+    cloud.allowWipe = true; save(); cloud.allowWipe = false; render();
+  });
+
+
+  $("lockBtn").addEventListener("click", function () {
+    if (!canEdit) return;
+    if (state.locked && !window.confirm("Unlock the attendance table so it can be edited?")) return;
+    state.locked = !state.locked;
+    save(); render();
+  });
+  function setAllCollapsed(v) {
+    TYPES.map(function (t) { return "att:" + t; }).concat(["add"])
+      .forEach(function (k) { state.collapsed[k] = v; });
+    save(); render();
+  }
+  $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
+  $("collapseAll").addEventListener("click", function () { setAllCollapsed(true); });
+  $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });
+  $("addPanel").addEventListener("toggle", function () {
+    var c = !$("addPanel").open;
+    if (isCollapsed("add", !!(state.players.length && state.bosses.length)) !== c) { state.collapsed.add = c; save(); }
+  });
+
+  /* ---------- Screenshot import (OCR runs in the browser) ---------- */
+  var imp = { bossId: null, matches: [], extras: [], token: 0, busy: false, items: [] };
+  var TESS_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+
+  function loadTesseract() {
+    return new Promise(function (resolve, reject) {
+      if (window.Tesseract) return resolve(window.Tesseract);
+      var s = document.createElement("script");
+      s.src = TESS_URL;
+      s.onload = function () { resolve(window.Tesseract); };
+      s.onerror = function () { reject(new Error("Could not load the text-recognition library. Check your internet connection and try again.")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function norm(s) {
+    return String(s).toLowerCase().replace(/0/g, "o").replace(/[1|!i]/g, "l").replace(/[5$]/g, "s").replace(/8/g, "b").replace(/[^a-z0-9]/g, "");
+  }
+  function lev(a, b) {
+    var m = a.length, n = b.length, prev = [], cur, i, j;
+    if (!m) return n; if (!n) return m;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur = [i];
+      for (j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[n];
+  }
+  function similarity(cand, name) {
+    var a = norm(cand), b = norm(name);
+    if (a.length < 2 || b.length < 2) return 0;
+    if (a === b) return 1;
+    if (b.length <= 3) return 0;
+    var best = 1 - lev(a, b) / Math.max(a.length, b.length);
+    if (b.length >= 5 && a.indexOf(b) !== -1) best = Math.max(best, 0.88);
+    return best;
+  }
+
+  function preprocess(img) {
+    var scale = Math.min(3, Math.max(1, 1800 / img.naturalWidth));
+    var w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    if (Math.max(w, h) > 5000) { var k = 5000 / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h), px = d.data, sum = 0, i, g, v;
+    for (i = 0; i < px.length; i += 4) {
+      g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      px[i] = px[i + 1] = px[i + 2] = g; sum += g;
+    }
+    var invert = (sum / (px.length / 4)) < 120;
+    for (i = 0; i < px.length; i += 4) {
+      v = px[i]; if (invert) v = 255 - v;
+      v = (v - 128) * 1.3 + 128; v = v < 0 ? 0 : (v > 255 ? 255 : v);
+      px[i] = px[i + 1] = px[i + 2] = v;
+    }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+
+  async function recognize(img, setStatus) {
+    var T = await loadTesseract();
+    setStatus("Loading text recognition… (the first time takes a moment)");
+    var worker = await T.createWorker("eng", 1, {
+      logger: function (m) { if (m.status === "recognizing text") setStatus("Reading screenshot… " + Math.round(m.progress * 100) + "%"); }
+    });
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: "11", preserve_interword_spaces: "1" });
+      var res = await worker.recognize(preprocess(img));
+      return res.data;
+    } finally { await worker.terminate(); }
+  }
+
+  function candidatesFrom(data) {
+    var out = [], seen = {};
+    function add(t) {
+      t = String(t || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "");
+      if (t.length < 2) return;
+      var key = t.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true; out.push(t);
+    }
+    var words = data.words ? data.words.filter(function (w) { return w.confidence >= 20; }).map(function (w) { return w.text; })
+      : String(data.text || "").split(/\s+/);
+    var lines = data.lines ? data.lines.map(function (l) { return l.text; }) : String(data.text || "").split("\n");
+    words.forEach(add); lines.forEach(add);
+    return out;
+  }
+
+  function analyse(cands) {
+    var matches = [], extras = [], seenExtra = {};
+    state.players.forEach(function (p) {
+      var best = { score: 0, text: "" };
+      cands.forEach(function (c) { var s = similarity(c, p.name); if (s > best.score) best = { score: s, text: c }; });
+      if (best.score >= 0.6) matches.push({ pid: p.id, name: p.name, score: best.score, text: best.text });
+    });
+    matches.sort(function (a, b) { return b.score - a.score; });
+    cands.forEach(function (c) {
+      if (!/^[A-Za-z0-9_.\-]+$/.test(c) || c.length < 3 || c.length > 20 || !/[A-Za-z]{2}/.test(c)) return;
+      var close = state.players.some(function (p) { return similarity(c, p.name) >= 0.6; });
+      var key = c.toLowerCase();
+      if (!close && !seenExtra[key] && extras.length < 40) { seenExtra[key] = true; extras.push(c); }
+    });
+    return { matches: matches, extras: extras };
+  }
+
+  function rowHtml(m, checked) {
+    return '<label class="mrow"><input type="checkbox" data-pid="' + m.pid + '"' + (checked ? " checked" : "") + '> <strong>' + esc(m.name) +
+      '</strong> <span class="hint">read as “' + esc(m.text) + '” · ' + Math.round(m.score * 100) + '% match</span></label>';
+  }
+  function showResults() {
+    var strong = imp.matches.filter(function (m) { return m.score >= 0.78; });
+    var maybe = imp.matches.filter(function (m) { return m.score < 0.78; });
+    var html = '<div class="group"><h3>Matched (' + strong.length + ')</h3>' +
+      (strong.length ? strong.map(function (m) { return rowHtml(m, true); }).join("") : '<p class="hint">No confident matches found.</p>') + '</div>';
+    if (maybe.length) html += '<div class="group"><h3>Possible matches, please check (' + maybe.length + ')</h3>' +
+      maybe.map(function (m) { return rowHtml(m, false); }).join("") + '</div>';
+    if (imp.extras.length) html += '<details class="group"><summary>Other text found, not in your player list (' + imp.extras.length + ')</summary>' +
+      imp.extras.map(function (t) {
+        return '<div class="mrow"><span>' + esc(t) + '</span> <button class="ghost small" type="button" data-add="' + esc(t) + '">Add as player and mark present</button></div>';
+      }).join("") + '</details>';
+    $("results").innerHTML = html;
+    $("applyBtn").hidden = false; $("replaceRow").hidden = false;
+  }
+
+  function setStatus(t) { $("status").textContent = t; }
+
+  function clearImpItems() { imp.items.forEach(function (it) { URL.revokeObjectURL(it.url); }); imp.items = []; }
+  function renderImpThumbs() { $("thumbs").innerHTML = thumbsHtml(imp.items, "data-rm"); }
+  function openImport(bossId) {
+    var b = state.bosses.filter(function (x) { return x.id === bossId; })[0];
+    if (!b) return;
+    imp.bossId = bossId; imp.matches = []; imp.extras = []; imp.token++; imp.busy = false;
+    clearImpItems(); renderImpThumbs();
+    $("mBossSel").innerHTML = state.bosses.slice().sort(function (p1, p2) { return (p2.date || "").localeCompare(p1.date || ""); }).map(function (x) {
+      return '<option value="' + x.id + '">' + esc(x.type + " · " + x.name + (x.date ? " · " + x.date : "")) + '</option>';
+    }).join("");
+    $("mBossSel").value = bossId;
+    $("results").innerHTML = ""; setStatus("");
+    $("saveShotRow").hidden = true;
+    $("applyBtn").hidden = true; $("replaceRow").hidden = true; $("replaceMarks").checked = false;
+    $("modal").hidden = false; $("drop").focus();
+  }
+  function closeImport() { $("modal").hidden = true; imp.bossId = null; imp.token++; imp.busy = false; clearImpItems(); }
+
+  function loadImg(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error("That image could not be opened.")); };
+      img.src = url;
+    });
+  }
+  function recomputeImport() {
+    var cands = [];
+    imp.items.forEach(function (it) { if (it.cands) cands = cands.concat(it.cands); });
+    var r = analyse(cands);
+    imp.matches = r.matches; imp.extras = r.extras;
+  }
+  async function handleImageFiles(files) {
+    var list = Array.prototype.filter.call(files || [], function (f) { return /^image\//.test(f.type); });
+    if (!list.length) { setStatus("Please choose image files."); return; }
+    if (imp.busy) { setStatus("Still reading the previous screenshots. Try again in a moment."); return; }
+    var token = ++imp.token;
+    imp.busy = true;
+    var fresh = list.map(function (f) { return { file: f, url: URL.createObjectURL(f), cands: null }; });
+    imp.items = imp.items.concat(fresh); renderImpThumbs();
+    $("saveShotRow").hidden = !(CLOUD && canEdit);
+    $("results").innerHTML = ""; $("applyBtn").hidden = true; $("replaceRow").hidden = true;
+    var failed = 0;
+    try {
+      for (var i = 0; i < fresh.length; i++) {
+        var prefix = fresh.length > 1 ? "Screenshot " + (i + 1) + " of " + fresh.length + ": " : "";
+        try {
+          var img = await loadImg(fresh[i].url);
+          var data = await recognize(img, function (t) { if (token === imp.token) setStatus(prefix + t); });
+          if (token !== imp.token) return;
+          fresh[i].cands = candidatesFrom(data);
+        } catch (e) {
+          if (token !== imp.token) return;
+          failed++; setStatus((e && e.message) || "Something went wrong reading a screenshot.");
+        }
+      }
+      if (token !== imp.token) return;
+      recomputeImport(); showResults();
+      setStatus(imp.matches.length
+        ? "Done. Review the names below, then click Apply check marks." + (failed ? " " + failed + " screenshot(s) could not be read." : "")
+        : "Done, but no player names were recognised. Try sharper or larger screenshots.");
+    } finally { if (token === imp.token) imp.busy = false; }
+  }
+
+  $("mBossSel").addEventListener("change", function () { imp.bossId = $("mBossSel").value; });
+  $("importBtn").addEventListener("click", function () {
+    if (state.locked) { lockedMsg(); return; }
+    if (!state.players.length) { window.alert("Add your players first, so the screenshot can be matched to them."); return; }
+    if (!state.bosses.length) { window.alert("Add a boss first, then import a screenshot for it."); return; }
+    var w = currentWeek();
+    var pool = state.bosses.filter(function (b) { return w === "all" || weekOf(b.date) === w; });
+    if (!pool.length) pool = state.bosses;
+    pool = pool.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
+    openImport(pool[0].id);
+  });
+  $("pickBtn").addEventListener("click", function () { $("imgFile").click(); });
+  $("imgFile").addEventListener("change", function (e) { handleImageFiles(e.target.files); e.target.value = ""; });
+  $("thumbs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-rm]");
+    if (!b || imp.busy) return;
+    var it = imp.items.splice(Number(b.getAttribute("data-rm")), 1)[0];
+    if (it) URL.revokeObjectURL(it.url);
+    renderImpThumbs();
+    if (imp.items.length) { recomputeImport(); showResults(); setStatus("Updated. Review the names below."); }
+    else { imp.matches = []; imp.extras = []; $("results").innerHTML = ""; $("applyBtn").hidden = true; $("replaceRow").hidden = true; $("saveShotRow").hidden = true; setStatus(""); }
+  });
+  $("closeBtn").addEventListener("click", closeImport);
+  $("modal").addEventListener("click", function (e) { if (e.target === $("modal")) closeImport(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("modal").hidden) closeImport(); });
+  document.addEventListener("paste", function (e) {
+    if ($("modal").hidden) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image") === 0) got.push(items[i].getAsFile());
+    }
+    if (got.length) { e.preventDefault(); handleImageFiles(got); }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    $("modal").addEventListener(ev, function (e) { e.preventDefault(); $("drop").classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    $("modal").addEventListener(ev, function (e) { e.preventDefault(); $("drop").classList.remove("over"); });
+  });
+  $("modal").addEventListener("drop", function (e) {
+    if (e.dataTransfer && e.dataTransfer.files.length) handleImageFiles(e.dataTransfer.files);
+  });
+
+  $("results").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-add]");
+    if (!b) return;
+    var name = b.getAttribute("data-add");
+    var exists = state.players.filter(function (p) { return p.name.toLowerCase() === name.toLowerCase(); })[0];
+    var p = exists || { id: uid(), name: name };
+    if (!exists) state.players.push(p);
+    imp.matches = imp.matches.filter(function (m) { return m.pid !== p.id; });
+    imp.matches.unshift({ pid: p.id, name: p.name, score: 1, text: name });
+    imp.extras = imp.extras.filter(function (t) { return t !== name; });
+    save(); render(); showResults();
+  });
+
+  $("applyBtn").addEventListener("click", function () {
+    if (state.locked) { lockedMsg(); return; }
+    var boxes = document.querySelectorAll("#results input[data-pid]:checked");
+    if ($("replaceMarks").checked) {
+      Object.keys(state.marks).forEach(function (k) { if (k.split("|")[1] === imp.bossId) delete state.marks[k]; });
+    }
+    Array.prototype.forEach.call(boxes, function (el) { state.marks[mk(el.getAttribute("data-pid"), imp.bossId)] = true; });
+    var shotBoss = imp.bossId, shotFiles = (!$("saveShotRow").hidden && $("saveShot").checked) ? imp.items.map(function (it) { return it.file; }) : [];
+    save(); closeImport(); rerender();
+    if (shotFiles.length) saveShots(shotBoss, shotFiles);
+  });
+
+  /* ---------- Screenshots stored with each boss (several per boss) ---------- */
+  var shotCache = {}, shotView = { id: null };
+  function shotIdsOf(b) { return Array.isArray(b.shotIds) ? b.shotIds : (b.shot ? [b.id] : []); }
+  function bossById(id) { return state.bosses.filter(function (x) { return x.id === id; })[0]; }
+  function shotError(err, verb) {
+    if (err && err.code === "permission-denied") return "Online storage refused it. The \"shots\" rule is probably not added to Firestore yet.";
+    return "The screenshot could not be " + verb + ". " + ((err && err.message) || "");
+  }
+  function thumbsHtml(items, attr) {
+    return items.map(function (it, i) {
+      return '<div class="thumb"><img src="' + it.url + '" alt="Screenshot ' + (i + 1) + '"><button class="ghost small" type="button" ' + attr + '="' + i + '" aria-label="Remove screenshot ' + (i + 1) + '">✕</button></div>';
+    }).join("");
+  }
+  function compressImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var W = img.naturalWidth, H = img.naturalHeight;
+        var scale = Math.min(1, 1600 / Math.max(W, H)), q = 0.82, out = "", w = 0, h = 0;
+        for (var i = 0; i < 10; i++) {
+          w = Math.max(1, Math.round(W * scale)); h = Math.max(1, Math.round(H * scale));
+          var c = document.createElement("canvas"); c.width = w; c.height = h;
+          var cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+          out = c.toDataURL("image/jpeg", q);
+          if (out.length <= 700000) break;
+          if (q > 0.55) q -= 0.1; else scale *= 0.8;
+        }
+        URL.revokeObjectURL(url);
+        if (out.length > 900000) reject(new Error("The image is too large even after shrinking.")); else resolve({ data: out, w: w, h: h });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("That image could not be opened.")); };
+      img.src = url;
+    });
+  }
+
+  /* Saves each file as its own record; resolves to a list of true/false, one per file. */
+  async function saveShots(bossId, files) {
+    var flags = files.map(function () { return false; });
+    if (!bossById(bossId)) return flags;
+    if (!CLOUD || !cloud.ready || !canEdit) { window.alert("Screenshots can only be saved while signed in as admin on the online version."); return flags; }
+    var fs = cloud.fs, added = [], lastErr = null;
+    for (var i = 0; i < files.length; i++) {
+      try {
+        var r = await compressImage(files[i]), sid = uid();
+        await fs.setDoc(fs.doc(cloud.db, "shots", sid), { boss: bossId, img: r.data, w: r.w, h: r.h, ts: Date.now() });
+        shotCache[sid] = r.data; added.push(sid); flags[i] = true;
+      } catch (err) { lastErr = err; }
+    }
+    var b = bossById(bossId);
+    if (added.length && b) {
+      b.shotIds = shotIdsOf(b).concat(added); delete b.shot;
+      save(); rerender();
+    }
+    if (lastErr) window.alert(shotError(lastErr, "saved") + (added.length ? " (" + added.length + " of " + files.length + " were saved.)" : ""));
+    return flags;
+  }
+  function removeShotDoc(docId) {
+    delete shotCache[docId];
+    if (CLOUD && cloud.ready) { try { cloud.fs.deleteDoc(cloud.fs.doc(cloud.db, "shots", docId)).catch(function () {}); } catch (e) {} }
+  }
+  function removeBossShots(b) { shotIdsOf(b).forEach(removeShotDoc); }
+
+  async function openShot(id) {
+    var b = bossById(id);
+    if (!b) return;
+    var ids = shotIdsOf(b);
+    shotView.id = id;
+    $("shotInfo").textContent = b.type + " · " + b.name + (b.date ? " · " + b.date : "") + (ids.length > 1 ? " · " + ids.length + " screenshots" : "");
+    $("shotStatus").textContent = ids.length ? "" : "No screenshots are saved for this boss.";
+    $("shotList").innerHTML = ids.map(function (sid, i) {
+      return '<figure class="shotfig"><figcaption><span>Screenshot ' + (i + 1) + ' of ' + ids.length + '</span><span>' +
+        '<button class="ghost small" type="button" data-sdl="' + sid + '">Download</button> ' +
+        '<button class="ghost small adminonly" type="button" data-sdel="' + sid + '">Delete</button></span></figcaption>' +
+        '<img id="shotImg-' + sid + '" alt="Attendance screenshot ' + (i + 1) + '" hidden><p class="stats" id="shotMsg-' + sid + '">Loading…</p></figure>';
+    }).join("");
+    $("shotModal").hidden = false;
+    await Promise.all(ids.map(async function (sid) {
+      try {
+        var data = shotCache[sid];
+        if (!data) {
+          var fs = cloud.fs, snap = await fs.getDoc(fs.doc(cloud.db, "shots", sid));
+          if (!snap.exists()) throw new Error("not found");
+          data = snap.data().img; shotCache[sid] = data;
+        }
+        if (shotView.id !== id) return;
+        var el = $("shotImg-" + sid), m = $("shotMsg-" + sid);
+        if (!el) return;
+        el.src = data; el.hidden = false; m.hidden = true;
+      } catch (err) {
+        if (shotView.id !== id) return;
+        var m2 = $("shotMsg-" + sid);
+        if (m2) m2.textContent = (err && err.code === "permission-denied") ? "This screenshot could not be loaded." : "This screenshot was not found.";
+      }
+    }));
+  }
+  function closeShot() { $("shotModal").hidden = true; shotView.id = null; }
+
+  $("shotClose").addEventListener("click", closeShot);
+  $("shotModal").addEventListener("click", function (e) { if (e.target === $("shotModal")) closeShot(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("shotModal").hidden) closeShot(); });
+  $("shotAddMore").addEventListener("click", function () { var id = shotView.id; closeShot(); if (id) openAddShot(id); });
+  $("shotList").addEventListener("click", function (e) {
+    var b = bossById(shotView.id);
+    if (!b) return;
+    var dl = e.target.closest("button[data-sdl]"), del = e.target.closest("button[data-sdel]");
+    if (dl) {
+      var sid = dl.getAttribute("data-sdl"), src = shotCache[sid];
+      if (!src) return;
+      var a = document.createElement("a");
+      a.href = src;
+      a.download = "attendance-" + (b.date || "nodate") + "-" + b.type.replace(/\s+/g, "") + "-" + b.name.replace(/[^\w-]+/g, "_") + "-" + (shotIdsOf(b).indexOf(sid) + 1) + ".jpg";
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    if (del && canEdit) {
+      if (!window.confirm("Delete this screenshot?")) return;
+      var gone = del.getAttribute("data-sdel");
+      removeShotDoc(gone);
+      var left = shotIdsOf(b).filter(function (x) { return x !== gone; });
+      delete b.shot;
+      if (left.length) b.shotIds = left; else delete b.shotIds;
+      save(); rerender();
+      if (left.length) openShot(b.id); else closeShot();
+    }
+  });
+
+  /* Add screenshots: paste, drag and drop, or choose files (several at once) */
+  var sa = { bossId: null, items: [], busy: false };
+  function saClear() { sa.items.forEach(function (it) { URL.revokeObjectURL(it.url); }); sa.items = []; }
+  function saRender() {
+    $("saThumbs").innerHTML = thumbsHtml(sa.items, "data-sarm");
+    $("saSave").hidden = !sa.items.length;
+    $("saSave").textContent = sa.items.length > 1 ? "Save " + sa.items.length + " screenshots" : "Save screenshot";
+    var b = bossById(sa.bossId), n = b ? shotIdsOf(b).length : 0;
+    $("saStatus").textContent = !sa.items.length ? "" :
+      (n ? "This boss already has " + n + " saved. These will be added to them." : "Ready. Click Save to store " + (sa.items.length > 1 ? "them" : "it") + " with this boss.");
+  }
+  function openAddShot(bossId) {
+    if (!bossById(bossId)) return;
+    sa.bossId = bossId; sa.busy = false; saClear();
+    $("saBossSel").innerHTML = state.bosses.slice().sort(function (p1, p2) { return (p2.date || "").localeCompare(p1.date || ""); }).map(function (x) {
+      var n = shotIdsOf(x).length;
+      return '<option value="' + x.id + '">' + esc(x.type + " · " + x.name + (x.date ? " · " + x.date : "") + (n ? " (" + n + " saved)" : "")) + '</option>';
+    }).join("");
+    $("saBossSel").value = bossId;
+    $("saSave").disabled = false; saRender();
+    $("saModal").hidden = false; $("saDrop").focus();
+  }
+  function closeAddShot() { saClear(); $("saModal").hidden = true; sa.bossId = null; sa.busy = false; }
+  function addShotFiles(files) {
+    if (sa.busy) return;
+    var imgs = Array.prototype.filter.call(files || [], function (f) { return /^image\//.test(f.type); });
+    if (!imgs.length) { $("saStatus").textContent = "Please choose image files."; return; }
+    imgs.forEach(function (f) { sa.items.push({ file: f, url: URL.createObjectURL(f) }); });
+    saRender();
+  }
+  $("saBossSel").addEventListener("change", function () { sa.bossId = $("saBossSel").value; saRender(); });
+  $("saPick").addEventListener("click", function () { $("saFile").click(); });
+  $("saFile").addEventListener("change", function (e) { addShotFiles(e.target.files); e.target.value = ""; });
+  $("saThumbs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-sarm]");
+    if (!b || sa.busy) return;
+    var it = sa.items.splice(Number(b.getAttribute("data-sarm")), 1)[0];
+    if (it) URL.revokeObjectURL(it.url);
+    saRender();
+  });
+  $("saClose").addEventListener("click", closeAddShot);
+  $("saModal").addEventListener("click", function (e) { if (e.target === $("saModal")) closeAddShot(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("saModal").hidden) closeAddShot(); });
+  document.addEventListener("paste", function (e) {
+    if ($("saModal").hidden) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image") === 0) got.push(items[i].getAsFile());
+    }
+    if (got.length) { e.preventDefault(); addShotFiles(got); }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    $("saModal").addEventListener(ev, function (e) { e.preventDefault(); $("saDrop").classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    $("saModal").addEventListener(ev, function (e) { e.preventDefault(); $("saDrop").classList.remove("over"); });
+  });
+  $("saModal").addEventListener("drop", function (e) {
+    if (e.dataTransfer && e.dataTransfer.files.length) addShotFiles(e.dataTransfer.files);
+  });
+  $("saSave").addEventListener("click", async function () {
+    if (!sa.items.length || !sa.bossId || sa.busy) return;
+    sa.busy = true; $("saSave").disabled = true; $("saStatus").textContent = "Saving…";
+    var items = sa.items.slice(), flags = await saveShots(sa.bossId, items.map(function (it) { return it.file; }));
+    sa.busy = false; $("saSave").disabled = false;
+    if (flags.every(Boolean)) { closeAddShot(); return; }
+    items.forEach(function (it, i) {
+      if (flags[i]) { URL.revokeObjectURL(it.url); var k = sa.items.indexOf(it); if (k !== -1) sa.items.splice(k, 1); }
+    });
+    saRender(); $("saStatus").textContent = "Some screenshots were not saved. You can try again.";
+  });
+
+  /* ---------- Online sync (Firebase) ---------- */
+  function canon(v) {
+    if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]";
+    if (v && typeof v === "object") return "{" + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ":" + canon(v[k]); }).join(",") + "}";
+    return JSON.stringify(v);
+  }
+  function showMsg(t) { $("cloudMsg").textContent = t || ""; $("cloudMsg").hidden = !t; }
+
+  function updateAuthBar() {
+    document.body.classList.toggle("readonly", !canEdit);
+    $("saveNote").textContent = !CLOUD
+      ? "Your data is saved in this browser on this device. Use Backup file once a week to keep a copy."
+      : (canEdit ? "Changes are saved online and are visible to everyone with the link." : "This attendance list is public and read-only.");
+    var bar = $("authbar");
+    if (!CLOUD) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = cloud.user
+      ? '<span>' + (canEdit ? "Admin" : "Signed in (not an admin)") + ': ' + esc(cloud.user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Admin sign in</button>';
+  }
+
+  function rosterDoc() {
+    return { players: state.players, bosses: state.bosses, weekStart: Number(state.weekStart), locked: !!state.locked };
+  }
+  function desiredDocs() {
+    var docs = {};
+    docs["roster/main"] = rosterDoc();
+    state.bosses.forEach(function (b) {
+      docs["marks/" + b.id] = { present: state.players.filter(function (p) { return state.marks[mk(p.id, b.id)]; }).map(function (p) { return p.id; }).sort() };
+    });
+    return docs;
+  }
+
+  async function syncUp() {
+    if (!CLOUD || !cloud.ready || !canEdit) return;
+    if (!cloud.loaded || !cloud.marksLoaded) { showMsg("Still loading the shared data. Wait a moment and try again."); return; }
+    var want = desiredDocs(), ops = [], fs = cloud.fs;
+    var oldRoster = cloud.cache["roster/main"], rw = want["roster/main"];
+    if (!cloud.allowWipe && !rw.players.length && !rw.bosses.length && oldRoster) {
+      var o = null; try { o = JSON.parse(oldRoster); } catch (e) {}
+      if (o && ((o.players && o.players.length) || (o.bosses && o.bosses.length))) {
+        showMsg("Save blocked: it would erase all players and bosses. Reload the page. To clear everything on purpose, use the Reset button.");
+        return;
+      }
+    }
+    Object.keys(want).forEach(function (path) {
+      var s = canon(want[path]);
+      if (cloud.cache[path] !== s) { cloud.cache[path] = s; ops.push({ path: path, data: want[path] }); }
+    });
+    Object.keys(cloud.cache).forEach(function (path) {
+      if (!want[path]) { delete cloud.cache[path]; ops.push({ path: path, del: true }); }
+    });
+    for (var i = 0; i < ops.length; i += 400) {
+      var chunk = ops.slice(i, i + 400), batch = fs.writeBatch(cloud.db);
+      chunk.forEach(function (o) {
+        if (o.del) batch.delete(fs.doc(cloud.db, o.path));
+        else if (o.path === "roster/main") batch.set(fs.doc(cloud.db, o.path), o.data, { mergeFields: ["players", "bosses", "weekStart", "locked"] });
+        else batch.set(fs.doc(cloud.db, o.path), o.data);
+      });
+      try { await batch.commit(); showMsg(""); }
+      catch (err) {
+        chunk.forEach(function (o) { delete cloud.cache[o.path]; });
+        var code = (err && err.code) ? String(err.code).replace("firestore/", "") : "unknown error";
+        showMsg("Could not save to the online database (" + code + (cloud.user ? ", signed in as " + (cloud.user.email || "unknown") : ", not signed in") + "). " +
+          (code === "permission-denied" ? "The database rules do not allow this account to write. Ask the site owner to add this exact email to the Firestore rules." : "Check your connection, and make sure you are signed in as an admin."));
+      }
+    }
+  }
+
+  function maybeSeed() {
+    if (!CLOUD || !canEdit || cloud.rosterExists !== false || cloud.seeded) return;
+    cloud.seeded = true;
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && s.players && s.bosses && s.marks && (s.players.length || s.bosses.length)) {
+        state.players = s.players; state.bosses = s.bosses; state.marks = s.marks;
+        state.weekStart = s.weekStart === undefined ? 1 : s.weekStart;
+        state.locked = !!s.locked;
+        migrate(); rerender(); syncUp();
+      }
+    } catch (e) {}
+  }
+
+  function onRoster(snap) {
+    if (snap.metadata && snap.metadata.fromCache && !snap.exists()) return;
+    cloud.rosterExists = snap.exists();
+    if (snap.exists()) {
+      var d = snap.data();
+      state.players = d.players || []; state.bosses = d.bosses || [];
+      state.weekStart = d.weekStart === undefined ? 1 : d.weekStart;
+      state.locked = !!d.locked;
+      migrate();
+      cloud.cache["roster/main"] = canon(rosterDoc());
+    } else {
+      state.players = []; state.bosses = [];
+      delete cloud.cache["roster/main"];
+    }
+    cloud.loaded = true;
+    rerender(); maybeSeed();
+  }
+  function onMarks(snap) {
+    if (snap.metadata && snap.metadata.fromCache && snap.empty) return;
+    cloud.marksLoaded = true;
+    var marks = {}, seen = {};
+    snap.forEach(function (d) {
+      var present = (d.data().present || []);
+      present.forEach(function (pid) { marks[mk(pid, d.id)] = true; });
+      cloud.cache["marks/" + d.id] = canon({ present: present.slice().sort() });
+      seen["marks/" + d.id] = true;
+    });
+    Object.keys(cloud.cache).forEach(function (k) { if (k.indexOf("marks/") === 0 && !seen[k]) delete cloud.cache[k]; });
+    state.marks = marks;
+    rerender();
+  }
+  function onCloudError() {
+    showMsg("Could not load attendance from the online database. Check your connection and that the database rules are published.");
+  }
+  function onAuth(user) {
+    cloud.user = user;
+    canEdit = !!user && ADMIN_EMAILS.some(function (e) { return String(e).toLowerCase() === String(user.email || "").toLowerCase(); });
+    updateAuthBar();
+    showMsg(user && !canEdit ? "This Google account is not on the admin list, so the page stays read-only." : "");
+    rerender(); maybeSeed();
+  }
+
+  async function initCloud() {
+    var base = "https://www.gstatic.com/firebasejs/10.12.2/";
+    try {
+      var appMod = await import(base + "firebase-app.js");
+      var authMod = await import(base + "firebase-auth.js");
+      var fs = await import(base + "firebase-firestore.js");
+      cloud.app = appMod.initializeApp(FIREBASE_CONFIG);
+      cloud.authMod = authMod; cloud.auth = authMod.getAuth(cloud.app);
+      cloud.fs = fs; cloud.db = fs.getFirestore(cloud.app);
+      cloud.ready = true;
+      fs.onSnapshot(fs.doc(cloud.db, "roster", "main"), onRoster, onCloudError);
+      fs.onSnapshot(fs.collection(cloud.db, "marks"), onMarks, onCloudError);
+      authMod.onAuthStateChanged(cloud.auth, onAuth);
+    } catch (err) {
+      showMsg("Could not connect to the online database. Check your internet connection and the setup values at the top of the page.");
+    }
+  }
+
+  $("authbar").addEventListener("click", function (e) {
+    if (e.target.id === "signInBtn") {
+      if (!cloud.ready) { showMsg("Still connecting. Try again in a moment."); return; }
+      var A = cloud.authMod;
+      A.signInWithPopup(cloud.auth, new A.GoogleAuthProvider()).catch(function (err) {
+        showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + ".");
+      });
+    }
+    if (e.target.id === "signOutBtn" && cloud.ready) cloud.authMod.signOut(cloud.auth);
+  });
+
+  $("bossType").innerHTML = TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join("");
+  $("typeFilter").innerHTML = '<option value="all">All types</option>' + TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join("");
+  load();
+  $("bossDate").value = iso(new Date());
+  updateAuthBar();
+  render();
+  if (CLOUD) initCloud();
+})();
+</script>
+</body>
+</html>

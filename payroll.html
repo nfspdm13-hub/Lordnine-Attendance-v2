@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payroll and Combat Power</title>
+<style>
+  :root {
+    --bg: #eceff1; --surface: #ffffff; --ink: #1b2a30; --muted: #5d7077; --line: #cdd6da;
+    --accent: #0f6b7a; --good: #2e7d4f; --mid: #b7791f; --low: #b3392f; --head: #dfe7ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1a1e; --surface: #162a30; --ink: #e6f0f2; --muted: #93aab0; --line: #2a434b;
+      --accent: #4fc3d4; --good: #5cc98a; --mid: #e3b04b; --low: #ef7d72; --head: #1d363e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Georgia, "Times New Roman", serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
+  .controls > div { flex: 1 1 260px; display: grid; gap: 6px; align-content: start; }
+  label { font-size: .85rem; color: var(--muted); }
+  input[type=text], input[type=date], input[type=number], textarea, select {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; width: 100%;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff; white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { button { color: #06181c; } }
+  button.ghost { background: transparent; color: var(--accent); }
+  button.small { padding: 2px 7px; font-size: .78rem; }
+  input:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar select, .toolbar input[type=text] { width: auto; }
+  .toolbar .grow { flex: 1 1 160px; }
+  .stats { color: var(--muted); font-size: .9rem; margin: 6px 0 10px; }
+  .wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+  th { background: var(--head); font-weight: normal; vertical-align: bottom; }
+  th.first, td.first { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; border-right: 1px solid var(--line); min-width: 140px; }
+  th.first { background: var(--head); z-index: 2; }
+  tfoot td.first { background: var(--head); }
+  .nm { display: block; font-weight: 600; max-width: 120px; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 4px; }
+  .dt { display: block; font-size: .78rem; color: var(--muted); }
+  td input[type=checkbox] { width: 22px; height: 22px; cursor: pointer; accent-color: var(--accent); }
+  .pct { font-weight: 700; }
+  .good { color: var(--good); } .mid { color: var(--mid); } .low { color: var(--low); }
+  tfoot td { background: var(--head); font-size: .9rem; }
+  .typeblock { margin-bottom: 24px; }
+  .typeblock h2 { font-size: 1.25rem; margin: 0 0 6px; }
+  .typeblock h2 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto; z-index: 50; }
+  .modal[hidden] { display: none; }
+  .modalbox { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: 100%; max-width: 640px; }
+  .modalbox h2 { margin: 0 0 2px; font-size: 1.3rem; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); margin: 10px 0; }
+  .drop.over { border-color: var(--accent); color: var(--ink); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .thumb { position: relative; }
+  .thumb img { height: 90px; display: block; border-radius: 6px; border: 1px solid var(--line); }
+  .thumb button { position: absolute; top: 3px; right: 3px; padding: 0 6px; line-height: 1.5; background: var(--surface); }
+  .shotfig { margin: 0 0 18px; }
+  .shotfig figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .9rem; }
+  .shotfig img { display: block; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+  #preview { max-width: 100%; max-height: 220px; display: block; margin: 8px auto; border-radius: 6px; border: 1px solid var(--line); }
+  .mrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .mrow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: .85rem; }
+  .group h3 { font-size: 1rem; margin: 14px 0 4px; }
+  .mActions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .authbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -8px 0 14px; font-size: .9rem; color: var(--muted); }
+  .authbar[hidden] { display: none; }
+  .yes { color: var(--good); font-weight: 700; font-size: 1.15rem; }
+  .no { color: var(--muted); }
+  body.readonly .adminonly { display: none !important; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .rankgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .rankgrid label.sel { display: grid; gap: 2px; }
+  td.money, th.money { text-align: right; font-variant-numeric: tabular-nums; }
+  #payroll h2 { margin: 0 0 4px; font-size: 1.25rem; }
+  .paytype { margin: 20px 0; }
+  .paytype h3 { font-size: 1.1rem; margin: 0 0 6px; }
+  .paytype h3 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .tg { margin-right: 8px; padding: 0 9px; min-width: 30px; }
+  h2 .tg, h3 .tg { font-size: .9rem; vertical-align: middle; }
+  .money-input { text-align: right; }
+  .flagwarn { color: var(--mid, #d6a24a); }
+  .flagerr { color: var(--low); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Payroll and Combat Power</h1>
+  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button></p>
+  <div class="authbar" id="authbar" hidden></div>
+  <p class="hint" id="cloudMsg" role="status" hidden></p>
+
+  <div class="toolbar">
+    <label for="payWeek">Week</label>
+    <select id="payWeek"></select>
+    <label for="payCur">Show in</label>
+    <select id="payCur">
+      <option value="DEF">Default (USD for some players, PHP for the rest)</option>
+      <option value="PHP">All in PHP (₱)</option>
+      <option value="USD">All in USD ($)</option>
+    </select>
+    <button class="ghost" id="payCsv" type="button">Export payroll CSV</button>
+    <button class="ghost" id="collapseAll" type="button">Collapse all</button>
+    <button class="ghost" id="expandAll" type="button">Expand all</button>
+  </div>
+
+  <section class="panel" id="cpSection">
+    <h2 id="cpHead" style="margin:0 0 4px;font-size:1.25rem"></h2>
+    <div id="cpBody">
+      <p class="hint">Combat power for the week selected above. The top 10 here fill the Top 1 to Top 10 slots in the payroll below.</p>
+      <div class="adminonly" id="cpUpload">
+        <div class="drop" id="cpDrop" tabindex="0">
+          Paste screenshots (Ctrl+V), drop images here, or
+          <button class="ghost small" id="cpPick" type="button">choose files</button>
+          <input id="cpFile" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div class="thumbs" id="cpThumbs"></div>
+        <p class="stats" id="cpStatus" aria-live="polite"></p>
+        <div id="cpReview"></div>
+      </div>
+      <div id="cpRank"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="payroll" style="margin-top:24px">
+    <h2><button class="ghost small tg" id="payTgMain" data-tg="payroll" aria-expanded="false" aria-label="Show Payroll">▸</button>Payroll</h2>
+    <div id="payBody" hidden>
+    <p class="hint">El Sera and Kransia: the special dividends (top 10 and admins) come off the sales first, then the rest is split equally among eligible players. A top 10 player only gets a dividend if they meet the minimum attendance. Rift and Conquest: everything is split equally among eligible players, and Conquest is counted in Red Diamonds.</p>
+    <div class="controls adminonly" id="payTop">
+      <div>
+        <label for="payRate">USD rate for this week (PHP per 1 USD)</label>
+        <input id="payRate" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 58.50">
+        <label class="hint"><input type="checkbox" id="payAutoTop"> Use the combat power ranking for the top 10</label>
+        <span class="hint" id="payAutoHint"></span>
+      </div>
+    </div>
+    <details class="adminonly" id="paySettings" style="margin:10px 0">
+      <summary>Payroll settings (percentages, admins, minimum attendance)</summary>
+      <div class="controls" style="margin-top:8px">
+        <div>
+          <label for="cfgMin">Minimum attendance to share in the sales (%)</label>
+          <input id="cfgMin" type="number" min="0" max="100" step="any">
+          <label for="cfgAdmin">Admin dividend, each (% of sales)</label>
+          <input id="cfgAdmin" type="number" min="0" step="any">
+        </div>
+        <div>
+          <label>Top 10 dividend by rank (% of sales, El Sera and Kransia)</label>
+          <div class="rankgrid" id="rankPctGrid"></div>
+        </div>
+        <div>
+          <label>Admins (fixed)</label>
+          <p class="hint" id="adminFixed"></p>
+        </div>
+      </div>
+    </details>
+    <p class="hint" id="payNote" role="status"></p>
+    <div id="payTypes"></div>
+    <div id="payAll"></div>
+    </div>
+  </section>
+  <p class="stats" id="saveNote"></p>
+</main>
+<script src="shared.js"></script>
+<script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder. Upload shared.js to GitHub next to this file, then reload.</p>'); }</script>
+<script>
+(function () {
+  var TYPES = BM.TYPES;
+  var CLOUD = BM.configured();
+  var UIKEY = "bossAttendance.payui.v1";
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, payMode: "DEF", collapsed: {} };
+  var canEdit = false, loaded = false, curUser = null, cloud = null, lastSent = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return BM.esc(s); }
+  function mk(p, b) { return BM.mk(p, b); }
+  function weekOf(d) { return BM.weekOf(state, d); }
+  function weekLabel(k) { return BM.weekLabel(state, k); }
+  function weekKeys() { return BM.weekKeys(state); }
+  function attended(p, bosses) { return BM.attended(state, p, bosses); }
+  function pct(p, bosses) { return BM.pct(state, p, bosses); }
+  function cls(v) { return BM.cls(v); }
+  function nameKey(n) { return BM.nameKey(n); }
+  function download(name, text, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function isCollapsed(key, def) { return state.collapsed && key in state.collapsed ? !!state.collapsed[key] : !!def; }
+  function tgBtn(key, label, col) {
+    return '<button class="ghost small tg" data-tg="' + key + '" aria-expanded="' + (!col) + '" aria-label="' + (col ? "Show " : "Hide ") + esc(label) + '">' + (col ? "▸" : "▾") + '</button>';
+  }
+  function showMsg(t) { $("cloudMsg").textContent = t || ""; $("cloudMsg").hidden = !t; }
+
+  function migrate() {
+    state.bosses.forEach(function (b) {
+      if (b.type === "Bahel") b.type = "Rift";
+      if (TYPES.indexOf(b.type) === -1) b.type = TYPES[0];
+    });
+    if (!state.payroll || typeof state.payroll !== "object") state.payroll = {};
+    if (!state.power || typeof state.power !== "object") state.power = {};
+    var dc = defaultCfg();
+    if (!state.payrollCfg || typeof state.payrollCfg !== "object") state.payrollCfg = dc;
+    else Object.keys(dc).forEach(function (k) { if (state.payrollCfg[k] === undefined) state.payrollCfg[k] = dc[k]; });
+    if (["DEF", "PHP", "USD"].indexOf(state.payMode) === -1) state.payMode = "DEF";
+    if (!state.collapsed || typeof state.collapsed !== "object") state.collapsed = {};
+  }
+
+  /* only the payroll, its settings and the combat power are written from this page */
+  function syncPayroll() {
+    if (!CLOUD || !cloud || !cloud.ready || !canEdit || !loaded) return;
+    var data = { payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power };
+    var c = BM.canon(data);
+    if (c === lastSent) return;
+    lastSent = c;
+    var fs = cloud.fs;
+    fs.setDoc(fs.doc(cloud.db, "roster", "main"), data, { mergeFields: ["payroll", "payrollCfg", "power"] }).then(function () { showMsg(""); }).catch(function (err) {
+      lastSent = null;
+      var code = (err && err.code) ? String(err.code).replace("firestore/", "") : "unknown error";
+      showMsg("Could not save to the online database (" + code + (curUser ? ", signed in as " + (curUser.email || "unknown") : ", not signed in") + "). " +
+        (code === "permission-denied" ? "The database rules do not allow this account to write. Ask the site owner to add this exact email to the Firestore rules." : "Check your connection, and make sure you are signed in as an admin."));
+    });
+  }
+  function save() {
+    try { localStorage.setItem(UIKEY, JSON.stringify({ payMode: state.payMode, collapsed: state.collapsed, week: payWeek })); } catch (e) {}
+    syncPayroll();
+  }
+
+  /* ---------- Payroll (one payroll per boss type) ---------- */
+  var ADMIN_NAMES = ["Aftermathキ", "MrV"];
+  var TYPE_CFG = {
+    "El Sera": { special: true, unit: "PHP" },
+    "Kransia": { special: true, unit: "PHP" },
+    "Conquest": { special: false, unit: "RD" },
+    "Rift": { special: false, unit: "PHP" }
+  };
+  var POC_GROUPS = [
+    { key: "MrV", title: "MrV's members", members: [ADMIN_NAMES[1], "Balanar", "Eyyyz", "JenarD", "m4bz", "sooyaaä", "Sh3zoWicked", "神EzraScarlet", "Yawaメ", "Skadii"] },
+    { key: "Aftermath", title: "Aftermathキ's members (everyone else)", members: [] }
+  ];
+  var USD_DEFAULT = ["Jinlong", "Red", "Tommi", "DanChaos"];
+  function typeCfg(t) { return TYPE_CFG[t] || { special: false, unit: "PHP" }; }
+  function nameKey(n) { return String(n).normalize("NFKC").trim().toLowerCase(); }
+  function pocKey(name) {
+    var k = nameKey(name);
+    return POC_GROUPS[0].members.some(function (m) { return nameKey(m) === k; }) ? POC_GROUPS[0].key : POC_GROUPS[1].key;
+  }
+  function usdDefault(name) { var k = nameKey(name); return USD_DEFAULT.some(function (n) { return nameKey(n) === k; }); }
+  function adminIds() {
+    var keys = ADMIN_NAMES.map(nameKey);
+    return state.players.filter(function (p) { return keys.indexOf(nameKey(p.name)) !== -1; }).map(function (p) { return p.id; });
+  }
+  function missingAdmins() {
+    var have = state.players.map(function (p) { return nameKey(p.name); });
+    return ADMIN_NAMES.filter(function (n) { return have.indexOf(nameKey(n)) === -1; });
+  }
+  function defaultCfg() {
+    return { minAtt: 75, adminPct: 1.5, rankPct: [6, 5, 4, 2, 2, 2, 1.5, 1.5, 1.5, 1.5] };
+  }
+  var payWeek = null, payUI = { sig: "" };
+  function payWeekKey() {
+    var keys = weekKeys().filter(function (k) { return k !== "nodate"; });
+    if (!keys.length) return null;
+    if (keys.indexOf(payWeek) === -1) payWeek = keys[0];
+    return payWeek;
+  }
+  function payOf(w, create) {
+    if (!state.payroll[w]) {
+      if (!create) return null;
+      state.payroll[w] = { rate: 0, types: {} };
+    }
+    var p = state.payroll[w];
+    if (create && (!p.types || typeof p.types !== "object")) p.types = {};
+    return p;
+  }
+  function typePayOf(w, type, create) {
+    var pay = payOf(w, create);
+    if (!pay || !pay.types) return null;
+    var t = pay.types[type];
+    if (!t) { if (!create) return null; t = pay.types[type] = { sales: 0, top: [] }; }
+    if (create) while (t.top.length < 10) t.top.push("");
+    return t;
+  }
+
+  /* Money is worked out in centavos (PHP) or whole units (Red Diamonds) to avoid rounding drift. */
+  function computePayroll(w, type) {
+    var cfg = state.payrollCfg, tc = typeCfg(type), tp = typePayOf(w, type, false) || { sales: 0, top: [] };
+    var k = tc.unit === "RD" ? 1 : 100;
+    var bosses = state.bosses.filter(function (b) { return b.type === type && weekOf(b.date) === w; });
+    var sales = Math.round((Number(tp.sales) || 0) * k);
+    var minAtt = Number(cfg.minAtt) || 0;
+    var rows = state.players.map(function (p) {
+      var a = attended(p, bosses);
+      return { p: p, att: pct(p, bosses), elig: bosses.length > 0 && a * 100 >= minAtt * bosses.length,
+        roles: [], forfeit: [], specPct: 0, special: 0, base: 0, total: 0 };
+    });
+    var byId = {};
+    rows.forEach(function (r) { byId[r.p.id] = r; });
+    function giveSpecial(id, pc, role, needAtt) {
+      var r = byId[id];
+      if (!r || !(pc > 0)) return;
+      if (needAtt && !r.elig) { r.forfeit.push(role); return; }
+      r.roles.push(role); r.specPct += pc; r.special += Math.round(sales * pc / 100);
+    }
+    if (tc.special) {
+      topFor(w, tp).forEach(function (id, i) { if (id) giveSpecial(id, Number(cfg.rankPct[i]) || 0, "Top " + (i + 1), true); });
+      adminIds().forEach(function (id) { giveSpecial(id, Number(cfg.adminPct) || 0, "Admin", false); });
+    }
+    var special = rows.reduce(function (a, r) { return a + r.special; }, 0);
+    var pool = Math.max(0, sales - special);
+    var eligible = rows.filter(function (r) { return r.elig; });
+    var share = eligible.length ? Math.floor(pool / eligible.length) : 0;
+    rows.forEach(function (r) { if (r.elig) r.base = share; r.total = r.base + r.special; });
+    rows.sort(function (a, b) { return b.total - a.total || a.p.name.localeCompare(b.p.name); });
+    return { rows: rows, bosses: bosses, sales: sales, special: special, pool: pool, eligibleCount: eligible.length,
+      share: share, rem: eligible.length ? pool - share * eligible.length : 0, minAtt: minAtt, unit: tc.unit, hasSpecial: tc.special };
+  }
+
+  function fmtMoney(c, cur) {
+    return (cur === "USD" ? "$" : "₱") + (c / 100).toLocaleString(cur === "USD" ? "en-US" : "en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function fmtRD(c) { return Math.round(c).toLocaleString("en-US") + " RD"; }
+  function fmtPct(v) { return String(+Number(v).toFixed(2)) + "%"; }
+
+  function payCtx(w) {
+    var pay = w ? payOf(w, false) : null, rate = Number(pay && pay.rate) || 0;
+    var mode = state.payMode === "USD" ? "USD" : (state.payMode === "PHP" ? "PHP" : "DEF");
+    return { mode: mode, cur: mode === "USD" ? "USD" : "PHP", rate: rate, usdMissing: mode === "USD" && !(rate > 0),
+      conv: mode === "USD" && rate > 0 ? function (c) { return Math.round(c / rate); } : function (c) { return c; } };
+  }
+
+  function renderTypeTable(i, w, ctx, r) {
+    var t = TYPES[i], sum = $("paySum" + i), out = $("payTbl" + i), meta = $("payMeta" + i), cur = ctx.cur;
+    var isRD = r.unit === "RD";
+    if (!w) { out.innerHTML = ""; sum.textContent = ""; meta.textContent = ""; return; }
+    meta.textContent = r.bosses.length ? r.bosses.length + " bosses this week" : "no bosses this week";
+    var hide = ctx.usdMissing && !isRD;
+    out.hidden = sum.hidden = hide;
+    if (hide) return;
+    if (!r.bosses.length) {
+      out.innerHTML = '<div class="wrap"><div class="empty">No ' + esc(t) + ' bosses in this week.</div></div>';
+      sum.textContent = ""; return;
+    }
+    var cv = isRD ? function (c) { return c; } : ctx.conv;
+    var F = isRD ? fmtRD : function (c) { return fmtMoney(c, cur); };
+    var unitLabel = isRD ? "RD" : cur;
+    var tot = { base: 0, special: 0, total: 0 };
+    var shown = r.rows.filter(function (x) { return x.elig || x.special > 0 || x.forfeit.length; });
+    var body = shown.map(function (x) {
+      var b = cv(x.base), sp = cv(x.special), tt = cv(x.total);
+      tot.base += b; tot.special += sp; tot.total += tt;
+      var role = x.roles.concat(x.forfeit.map(function (f) { return f + " (not eligible)"; }));
+      var el = x.elig ? '<span class="yes" role="img" aria-label="Eligible">✓</span>' : '<span class="no" role="img" aria-label="Not eligible">–</span>';
+      var attCell = '<td class="pct ' + cls(x.att) + '">' + x.att.toFixed(1) + '%</td>';
+      if (!r.hasSpecial) {
+        return '<tr><td class="first"><strong>' + esc(x.p.name) + '</strong></td>' + attCell + '<td>' + el + '</td><td class="money"><strong>' + F(tt) + '</strong></td></tr>';
+      }
+      return '<tr><td class="first"><strong>' + esc(x.p.name) + '</strong></td>' +
+        '<td>' + (role.length ? esc(role.join(" · ")) : "–") + '</td>' + attCell + '<td>' + el + '</td>' +
+        '<td class="money">' + F(b) + '</td>' +
+        '<td>' + (x.specPct ? fmtPct(x.specPct) : "–") + '</td>' +
+        '<td class="money">' + F(sp) + '</td>' +
+        '<td class="money"><strong>' + F(tt) + '</strong></td></tr>';
+    }).join("");
+    if (r.hasSpecial) {
+      out.innerHTML = '<div class="wrap"><table><thead><tr><th class="first">Player (IGN)</th><th>Role</th><th>Attendance</th><th>Eligible</th>' +
+        '<th class="money">Sales share</th><th>Special %</th><th class="money">Special dividend</th><th class="money">Total (' + unitLabel + ')</th></tr></thead><tbody>' +
+        (body || '<tr><td colspan="8" class="empty">Nobody is eligible yet.</td></tr>') +
+        '</tbody><tfoot><tr><td class="first">Total</td><td></td><td></td><td></td><td class="money">' + F(tot.base) + '</td><td></td><td class="money">' +
+        F(tot.special) + '</td><td class="money">' + F(tot.total) + '</td></tr></tfoot></table></div>';
+    } else {
+      out.innerHTML = '<div class="wrap"><table><thead><tr><th class="first">Player (IGN)</th><th>Attendance</th><th>Eligible</th>' +
+        '<th class="money">Share (' + unitLabel + ')</th></tr></thead><tbody>' +
+        (body || '<tr><td colspan="4" class="empty">Nobody is eligible yet.</td></tr>') +
+        '</tbody><tfoot><tr><td class="first">Total, ' + shown.length + ' players</td><td></td><td></td><td class="money">' + F(tot.total) + '</td></tr></tfoot></table></div>';
+    }
+
+    var parts = [];
+    if (!r.sales) {
+      parts.push(canEdit ? "Enter the " + (isRD ? "Red Diamonds" : "sales") + " for " + t + " to work out its payroll." : "No " + t + " " + (isRD ? "Red Diamonds" : "sales") + " posted yet.");
+    } else {
+      parts.push((isRD ? "Red Diamonds " : "Sales ") + F(cv(r.sales)));
+      if (r.hasSpecial) { parts.push("special dividends " + F(cv(r.special))); parts.push("split pool " + F(cv(r.pool))); }
+      parts.push(r.eligibleCount + " eligible at " + fmtPct(r.minAtt) + " or more" + (r.eligibleCount ? ", " + F(cv(r.share)) + " each" : ""));
+      if (isRD && r.rem > 0) parts.push(r.rem + " RD left over (not divisible)");
+    }
+    var note = "";
+    if (r.sales && r.pool > 0 && !r.eligibleCount) note = " · Nobody reached the minimum attendance, so " + (r.hasSpecial ? "the split pool" : "the amount") + " is unallocated.";
+    if (r.sales && r.special > r.sales) note += " · Special dividends are more than the sales.";
+    sum.textContent = parts.join(" · ") + note;
+  }
+
+  function renderPayAll(w, ctx, results) {
+    var out = $("payAll");
+    var any = results.some(function (r) { return r.sales > 0; });
+    if (!w || ctx.usdMissing || !any) { out.innerHTML = ""; return; }
+    var rate = ctx.rate, byId = {};
+    results.forEach(function (r, i) {
+      r.rows.forEach(function (x) {
+        if (!x.total) return;
+        var e = byId[x.p.id] || (byId[x.p.id] = { name: x.p.name, raw: TYPES.map(function () { return 0; }), php: 0, rd: 0 });
+        e.raw[i] += x.total;
+        if (r.unit === "RD") e.rd += x.total; else e.php += x.total;
+      });
+    });
+    function curOf(e) { return ctx.mode === "USD" ? "USD" : (ctx.mode === "DEF" && rate > 0 && usdDefault(e.name) ? "USD" : "PHP"); }
+    var buckets = POC_GROUPS.map(function () { return []; });
+    Object.keys(byId).forEach(function (id) {
+      var e = byId[id]; e.cur = curOf(e);
+      buckets[pocKey(e.name) === POC_GROUPS[0].key ? 0 : 1].push(e);
+    });
+    var html = '<p class="hint" style="margin-top:14px">Total per player, grouped by admin. Red Diamonds are listed separately and are not in the totals.' +
+      (ctx.mode === "DEF" && rate > 0 ? ' Paid in USD by default: ' + esc(USD_DEFAULT.join(", ")) + '.' : '') + '</p>';
+    buckets.forEach(function (list, gi) {
+      if (!list.length) return;
+      var g = POC_GROUPS[gi], key = "payAll:" + g.key, col = isCollapsed(key, false);
+      list.sort(function (a, b) { return b.php - a.php || b.rd - a.rd || a.name.localeCompare(b.name); });
+      html += '<section class="paytype"><h3>' + tgBtn(key, g.title, col) + esc(g.title) + '<span class="meta">' + list.length + ' players paid</span></h3>';
+      if (!col) {
+        var tot = { PHP: TYPES.map(function () { return 0; }), USD: TYPES.map(function () { return 0; }) };
+        var grand = { PHP: 0, USD: 0 }, used = { PHP: false, USD: false }, rdSum = 0;
+        var body = list.map(function (e) {
+          var cv = e.cur === "USD" ? function (c) { return Math.round(c / rate); } : function (c) { return c; };
+          var gtot = 0;
+          var cells = e.raw.map(function (c, i) {
+            if (results[i].unit === "RD") { rdSum += c; return c ? fmtRD(c) : "–"; }
+            var v = cv(c); tot[e.cur][i] += v; gtot += v;
+            return v ? fmtMoney(v, e.cur) : "–";
+          });
+          grand[e.cur] += gtot; used[e.cur] = true;
+          return '<tr><td class="first"><strong>' + esc(e.name) + '</strong></td><td>' + e.cur + '</td>' +
+            cells.map(function (c) { return '<td class="money">' + c + '</td>'; }).join("") +
+            '<td class="money"><strong>' + fmtMoney(gtot, e.cur) + '</strong></td></tr>';
+        }).join("");
+        var multi = used.PHP && used.USD, rdShown = false, foot = "";
+        ["PHP", "USD"].forEach(function (c) {
+          if (!used[c]) return;
+          foot += '<tr><td class="first">Total' + (multi ? ' (' + c + ' players)' : '') + '</td><td></td>' +
+            TYPES.map(function (t, i) {
+              if (results[i].unit === "RD") return '<td class="money">' + (rdShown ? "" : fmtRD(rdSum)) + '</td>';
+              return '<td class="money">' + fmtMoney(tot[c][i], c) + '</td>';
+            }).join("") + '<td class="money">' + fmtMoney(grand[c], c) + '</td></tr>';
+          rdShown = true;
+        });
+        html += '<div class="wrap"><table><thead><tr><th class="first">Player (IGN)</th><th>Pay in</th>' +
+          TYPES.map(function (t, i) { return '<th class="money">' + esc(t) + (results[i].unit === "RD" ? " (RD)" : "") + '</th>'; }).join("") +
+          '<th class="money">Total</th></tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
+      }
+      html += '</section>';
+    });
+    out.innerHTML = html;
+  }
+
+  function renderPayTables(w) {
+    var ctx = payCtx(w), msgs = [];
+    if (w && ctx.usdMissing) msgs.push(canEdit ? "Enter the USD rate above to see the USD view." : "The USD rate has not been set for this week.");
+    if (w && ctx.mode === "DEF" && !(ctx.rate > 0)) {
+      msgs.push(canEdit ? "Enter the USD rate above so " + USD_DEFAULT.join(", ") + " are shown in USD. Until then everyone is shown in PHP."
+        : "The USD rate has not been set for this week, so everyone is shown in PHP.");
+    }
+    if (canEdit) {
+      var miss = missingAdmins();
+      if (miss.length) msgs.push("Admin character not found in the player list: " + miss.join(", ") + ". Add them as players so they receive the admin dividend.");
+      var have = state.players.map(function (p) { return nameKey(p.name); }), seen = {};
+      var lost = POC_GROUPS[0].members.concat(USD_DEFAULT).filter(function (n) {
+        var k = nameKey(n); if (seen[k] || have.indexOf(k) !== -1) return false; seen[k] = true; return true;
+      });
+      if (lost.length) msgs.push("Names not found in the player list, check the spelling: " + lost.join(", ") + ".");
+    }
+    $("payNote").textContent = msgs.join(" ");
+    var results = TYPES.map(function (t, i) {
+      var r = w ? computePayroll(w, t) : { rows: [], bosses: [], sales: 0, special: 0, pool: 0, eligibleCount: 0, share: 0, rem: 0, minAtt: 0, unit: typeCfg(t).unit, hasSpecial: typeCfg(t).special };
+      renderTypeTable(i, w, ctx, r);
+      var c = isCollapsed("pay:" + t, false), bd = $("payBody" + i), tb = $("payTg" + i);
+      if (bd) bd.hidden = c;
+      if (tb) { tb.textContent = c ? "▸" : "▾"; tb.setAttribute("aria-expanded", String(!c)); }
+      return r;
+    });
+    renderPayAll(w, ctx, results);
+  }
+
+  function setVal(el, v) { if (el && document.activeElement !== el) el.value = v; }
+
+  function renderPayInputs(w) {
+    var cfg = state.payrollCfg, pay = w ? payOf(w, false) : null;
+    var sorted = state.players.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var sig = (w || "") + "|" + sorted.map(function (p) { return p.id + ":" + p.name; }).join(",");
+    if (payUI.sig !== sig) {
+      var opts = '<option value="">— none —</option>' + sorted.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join("");
+      $("payTypes").innerHTML = TYPES.map(function (t, i) {
+        var tc = typeCfg(t), isRD = tc.unit === "RD", sel = "";
+        if (tc.special) for (var k = 0; k < 10; k++) sel += '<label class="sel">Rank ' + (k + 1) + '<select data-rank="' + k + '" data-ti="' + i + '">' + opts + '</select></label>';
+        return '<section class="paytype"><h3><button class="ghost small tg" id="payTg' + i + '" data-tg="pay:' + esc(t) + '" aria-expanded="true" aria-label="Hide ' + esc(t) + '">▾</button>' + esc(t) + '<span class="meta" id="payMeta' + i + '"></span></h3><div id="payBody' + i + '">' +
+          '<div class="controls adminonly"><div><label for="paySales' + i + '">' + esc(t) + (isRD ? " Red Diamonds (RD)" : " sales (PHP)") + '</label>' +
+          '<input id="paySales' + i + '" type="number" min="0" step="' + (isRD ? "1" : "any") + '" inputmode="decimal" placeholder="' + (isRD ? "0" : "0.00") + '" data-sales="' + i + '"></div>' +
+          (tc.special ? '<div><div id="rankWrap' + i + '"><label>Top 10 players for ' + esc(t) + ' (in rank order)</label><div class="rankgrid" id="rankGrid' + i + '">' + sel + '</div></div><p class="hint" id="autoTop' + i + '" hidden></p></div>' : "") +
+          '</div><p class="stats" id="paySum' + i + '"></p><div id="payTbl' + i + '"></div></div></section>';
+      }).join("");
+      payUI.sig = sig;
+    }
+    TYPES.forEach(function (t, i) {
+      var tp = w ? typePayOf(w, t, false) : null;
+      setVal($("paySales" + i), tp && tp.sales ? tp.sales : "");
+      var g = $("rankGrid" + i);
+      if (g) Array.prototype.forEach.call(g.querySelectorAll("select"), function (el, k) { setVal(el, (tp && tp.top[k]) || ""); });
+      var auto = w ? autoTopOn(w) : false, rw = $("rankWrap" + i), an = $("autoTop" + i);
+      if (rw) rw.hidden = auto;
+      if (an) {
+        an.hidden = !auto;
+        if (auto) an.textContent = "Top 10 from the combat power ranking: " + rankedList(w).slice(0, 10).map(function (x, k) { return (k + 1) + " " + x.p.name; }).join(", ") + ".";
+      }
+    });
+    var atEl = $("payAutoTop");
+    if (atEl && document.activeElement !== atEl) atEl.checked = !(pay && pay.topAuto === false);
+    $("payAutoHint").textContent = w && !powerTop(w).length ? "No combat power ranking is saved for this week yet, so the top 10 are picked by hand." : "";
+    Array.prototype.forEach.call($("rankPctGrid").querySelectorAll("input"), function (el, i) { setVal(el, cfg.rankPct[i]); });
+    setVal($("payRate"), pay && pay.rate ? pay.rate : "");
+    setVal($("cfgMin"), cfg.minAtt);
+    setVal($("cfgAdmin"), cfg.adminPct);
+    $("adminFixed").textContent = ADMIN_NAMES.join(", ") + ". To change the admins, the names are set in the page code.";
+  }
+
+  function renderPayroll() {
+    var keys = weekKeys().filter(function (k) { return k !== "nodate"; });
+    var w = payWeekKey();
+    $("payWeek").innerHTML = keys.length
+      ? keys.map(function (k) { return '<option value="' + k + '">' + weekLabel(k) + '</option>'; }).join("")
+      : '<option value="">No weeks yet</option>';
+    if (w) $("payWeek").value = w;
+    $("payCur").value = state.payMode;
+    var pcol = isCollapsed("payroll", true);
+    $("payBody").hidden = pcol; $("payTgMain").textContent = pcol ? "▸" : "▾";
+    $("payTgMain").setAttribute("aria-expanded", String(!pcol)); $("payTgMain").setAttribute("aria-label", (pcol ? "Show" : "Hide") + " Payroll");
+    renderPayInputs(w);
+    renderPayTables(w);
+  }
+
+  $("rankPctGrid").innerHTML = defaultCfg().rankPct.map(function (v, i) {
+    return '<label class="sel">Rank ' + (i + 1) + ' (%)<input type="number" min="0" step="any" data-rankpct="' + i + '"></label>';
+  }).join("");
+
+  $("payWeek").addEventListener("change", function () { payWeek = $("payWeek").value; renderPayroll(); });
+  $("payCur").addEventListener("change", function () { state.payMode = $("payCur").value; save(); renderPayroll(); });
+  $("payroll").addEventListener("click", function (e) {
+    var tg = e.target.closest("button[data-tg]");
+    if (!tg) return;
+    var k = tg.getAttribute("data-tg");
+    state.collapsed[k] = !isCollapsed(k, k === "payroll");
+    save(); renderPayroll();
+  });
+
+  $("payroll").addEventListener("input", function (e) {
+    if (!canEdit) return;
+    var t = e.target, w = payWeekKey(), cfg = state.payrollCfg, tp, n = parseFloat(t.value);
+    if (!(n >= 0)) n = 0;
+    if (t.id === "payRate") {
+      if (!w) return;
+      payOf(w, true).rate = n;
+    } else if (t.hasAttribute("data-sales")) {
+      if (!w) return;
+      typePayOf(w, TYPES[Number(t.getAttribute("data-sales"))], true).sales = n;
+    } else if (t.hasAttribute("data-rank")) {
+      if (!w) return;
+      tp = typePayOf(w, TYPES[Number(t.getAttribute("data-ti"))], true);
+      var i = Number(t.getAttribute("data-rank"));
+      if (t.value && tp.top.some(function (id, j) { return j !== i && id === t.value; })) {
+        window.alert("That player is already in another rank for this boss type this week.");
+        t.value = tp.top[i] || ""; return;
+      }
+      tp.top[i] = t.value;
+    } else if (t.id === "payAutoTop") {
+      if (!w) return;
+      payOf(w, true).topAuto = t.checked;
+    } else if (t.id === "cfgMin") { cfg.minAtt = n;
+    } else if (t.id === "cfgAdmin") { cfg.adminPct = n;
+    } else if (t.hasAttribute("data-rankpct")) { cfg.rankPct[Number(t.getAttribute("data-rankpct"))] = n;
+    } else return;
+    renderPayTables(w);
+  });
+  $("payroll").addEventListener("change", function (e) {
+    if (canEdit && e.target.closest("#payTop, #paySettings, #payTypes")) save();
+  });
+
+  $("payCsv").addEventListener("click", function () {
+    var w = payWeekKey();
+    if (!w) return;
+    function q(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }
+    var pay = payOf(w, false), rate = Number(pay && pay.rate) || 0;
+    var out = [], grand = {};
+    TYPES.forEach(function (t) {
+      var r = computePayroll(w, t), isRD = r.unit === "RD", d = isRD ? 1 : 100;
+      if (!r.bosses.length && !r.sales) return;
+      out.push(q(t) + "," + q(isRD ? "Red Diamonds" : "Sales (PHP)") + "," + q(isRD ? r.sales : (r.sales / 100).toFixed(2)));
+      var head = r.hasSpecial ? ["IGN", "Role", "Attendance %", "Eligible", "Sales share (PHP)", "Special %", "Special dividend (PHP)", "Total (PHP)"] : ["IGN", "Attendance %", "Eligible", isRD ? "Share (RD)" : "Share (PHP)"];
+      if (!isRD && rate > 0) head.push("Total (USD)");
+      out.push(head.map(q).join(","));
+      r.rows.forEach(function (x) {
+        var amt = function (c) { return isRD ? String(c) : (c / 100).toFixed(2); };
+        var line = r.hasSpecial
+          ? [x.p.name, x.roles.concat(x.forfeit.map(function (f) { return f + " (not eligible)"; })).join(" / "), x.att.toFixed(1), x.elig ? "Yes" : "No", amt(x.base), +x.specPct.toFixed(2), amt(x.special), amt(x.total)]
+          : [x.p.name, x.att.toFixed(1), x.elig ? "Yes" : "No", amt(x.total)];
+        if (!isRD && rate > 0) line.push((x.total / 100 / rate).toFixed(2));
+        out.push(line.map(q).join(","));
+        if (x.total) { var g = grand[x.p.name] || (grand[x.p.name] = { php: 0, rd: 0 }); if (isRD) g.rd += x.total; else g.php += x.total; }
+      });
+      out.push("");
+    });
+    var names = Object.keys(grand);
+    if (names.length) {
+      var mode = state.payMode;
+      out.push(q("All types, total per player by admin"));
+      var gh = ["Group", "IGN", "Pay in", "Amount to pay", "Total (PHP)"];
+      if (rate > 0) gh.push("Total (USD)");
+      gh.push("Conquest Red Diamonds");
+      out.push(gh.map(q).join(","));
+      names.map(function (nm) {
+        return { nm: nm, grp: pocKey(nm), usd: mode === "USD" || (mode === "DEF" && rate > 0 && usdDefault(nm)), g: grand[nm] };
+      }).sort(function (a, b) {
+        return (a.grp === b.grp ? 0 : (a.grp === POC_GROUPS[0].key ? -1 : 1)) || b.g.php - a.g.php || b.g.rd - a.g.rd || a.nm.localeCompare(b.nm);
+      }).forEach(function (r) {
+        var amt = r.usd ? (rate > 0 ? (r.g.php / 100 / rate).toFixed(2) : "") : (r.g.php / 100).toFixed(2);
+        var line = [r.grp, r.nm, r.usd && rate > 0 ? "USD" : "PHP", amt, (r.g.php / 100).toFixed(2)];
+        if (rate > 0) line.push((r.g.php / 100 / rate).toFixed(2));
+        line.push(r.g.rd);
+        out.push(line.map(q).join(","));
+      });
+    }
+    download("payroll-" + w + ".csv", out.join("\r\n"), "text/csv");
+  });
+
+
+
+  /* ---------- Combat power ranking ---------- */
+  function weekAttPct(p, w) { return pct(p, state.bosses.filter(function (b) { return weekOf(b.date) === w; })); }
+  function rankedList(w) {
+    var rec = state.power && state.power[w];
+    if (!rec || !rec.list) return [];
+    var byId = {};
+    state.players.forEach(function (p) { byId[p.id] = p; });
+    return rec.list.filter(function (x) { return byId[x.p]; }).map(function (x) {
+      return { p: byId[x.p], cp: Number(x.cp) || 0, att: weekAttPct(byId[x.p], w) };
+    }).sort(function (a, b) { return b.cp - a.cp || b.att - a.att || a.p.name.localeCompare(b.p.name); });
+  }
+  function powerTop(w) { return w ? rankedList(w).slice(0, 10).map(function (x) { return x.p.id; }) : []; }
+  function autoTopOn(w) { var pay = payOf(w, false); return !(pay && pay.topAuto === false) && powerTop(w).length > 0; }
+  function topFor(w, tp) { return autoTopOn(w) ? powerTop(w) : (tp.top || []); }
+
+  var cp = { items: [], rows: [], busy: false, token: 0 };
+  var TESS_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+  function loadTesseract() {
+    return new Promise(function (resolve, reject) {
+      if (window.Tesseract) return resolve(window.Tesseract);
+      var s = document.createElement("script");
+      s.src = TESS_URL;
+      s.onload = function () { resolve(window.Tesseract); };
+      s.onerror = function () { reject(new Error("Could not load the text-recognition library. Check your internet connection and try again.")); };
+      document.head.appendChild(s);
+    });
+  }
+  function preprocess(img) {
+    var scale = Math.min(3, Math.max(1, 1800 / img.naturalWidth));
+    var w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+    if (Math.max(w, h) > 5000) { var k = 5000 / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h), px = d.data, sum = 0, i, g, v;
+    for (i = 0; i < px.length; i += 4) {
+      g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      px[i] = px[i + 1] = px[i + 2] = g; sum += g;
+    }
+    var invert = (sum / (px.length / 4)) < 120;
+    for (i = 0; i < px.length; i += 4) {
+      v = px[i]; if (invert) v = 255 - v;
+      v = (v - 128) * 1.3 + 128; v = v < 0 ? 0 : (v > 255 ? 255 : v);
+      px[i] = px[i + 1] = px[i + 2] = v;
+    }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  async function recognizeWords(img, setStatus) {
+    var T = await loadTesseract();
+    setStatus("Loading text recognition… (the first time takes a moment)");
+    var worker = await T.createWorker("eng", 1, {
+      logger: function (m) { if (m.status === "recognizing text") setStatus("Reading screenshot… " + Math.round(m.progress * 100) + "%"); }
+    });
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: "11", preserve_interword_spaces: "1" });
+      var res = await worker.recognize(preprocess(img));
+      return res.data.words || [];
+    } finally { await worker.terminate(); }
+  }
+  function loadImg(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error("That image could not be opened.")); };
+      img.src = url;
+    });
+  }
+  function bestPlayer(text) {
+    var best = { pid: "", score: 0 };
+    if (!text) return best;
+    var alt = text.replace(/\s+/g, "");
+    state.players.forEach(function (p) {
+      var s = Math.max(BM.similarity(text, p.name), BM.similarity(alt, p.name));
+      if (s > best.score) best = { pid: p.id, score: s };
+    });
+    if (best.score < 0.6) return { pid: "", score: 0 };
+    return best;
+  }
+  function setCpStatus(t) { $("cpStatus").textContent = t || ""; }
+  function renderCpThumbs() {
+    $("cpThumbs").innerHTML = cp.items.map(function (it, i) {
+      return '<div class="thumb"><img src="' + it.url + '" alt="Screenshot ' + (i + 1) + '"><button class="ghost small" type="button" data-cprmimg="' + i + '" aria-label="Remove screenshot ' + (i + 1) + '">✕</button></div>';
+    }).join("");
+  }
+  function clearCp() {
+    cp.items.forEach(function (it) { URL.revokeObjectURL(it.url); });
+    cp.items = []; cp.rows = []; cp.token++; cp.busy = false;
+    renderCpThumbs(); renderCpReview(); setCpStatus("");
+  }
+  async function cpAddFiles(files) {
+    if (!canEdit) return;
+    var list = Array.prototype.filter.call(files || [], function (f) { return /^image\//.test(f.type); });
+    if (!list.length) { setCpStatus("Please choose image files."); return; }
+    if (cp.busy) { setCpStatus("Still reading the previous screenshots. Try again in a moment."); return; }
+    var token = ++cp.token;
+    cp.busy = true;
+    var fresh = list.map(function (f) { return { file: f, url: URL.createObjectURL(f) }; });
+    cp.items = cp.items.concat(fresh); renderCpThumbs();
+    var added = 0, failed = 0;
+    try {
+      for (var i = 0; i < fresh.length; i++) {
+        var prefix = fresh.length > 1 ? "Screenshot " + (i + 1) + " of " + fresh.length + ": " : "";
+        try {
+          var img = await loadImg(fresh[i].url);
+          var words = await recognizeWords(img, function (t) { if (token === cp.token) setCpStatus(prefix + t); });
+          if (token !== cp.token) return;
+          BM.parseCpRows(words).forEach(function (r) {
+            var m = bestPlayer(r.text);
+            var dup = m.pid && cp.rows.some(function (x) { return x.pid === m.pid && x.cp === r.cp; });
+            if (dup) return;
+            cp.rows.push({ text: r.text, cp: r.cp, pid: m.pid, score: m.score }); added++;
+          });
+        } catch (e) {
+          if (token !== cp.token) return;
+          failed++; setCpStatus((e && e.message) || "Something went wrong reading a screenshot.");
+        }
+      }
+      if (token !== cp.token) return;
+      renderCpReview();
+      setCpStatus(added ? "Done. Check each row against the screenshot, fix anything that is wrong, then save the ranking." + (failed ? " " + failed + " screenshot(s) could not be read." : "")
+        : "No combat power numbers were found. Try a sharper or larger screenshot, or add rows by hand.");
+    } finally { if (token === cp.token) cp.busy = false; }
+  }
+  function cpFlags() {
+    var seen = {}, prev = null;
+    return cp.rows.map(function (r) {
+      var f = [];
+      if (!r.pid) f.push({ e: 1, t: "Choose a player" });
+      else if (seen[r.pid]) f.push({ e: 1, t: "Duplicate player" });
+      else seen[r.pid] = true;
+      if (!(r.cp >= 1000 && r.cp <= 9999999)) f.push({ e: 1, t: "Check the number" });
+      else {
+        if (prev !== null && r.cp > prev) f.push({ e: 0, t: "Higher than the row above, check the number" });
+        prev = r.cp;
+      }
+      return f;
+    });
+  }
+  function renderCpReview() {
+    var box = $("cpReview");
+    if (!cp.rows.length) { box.innerHTML = ""; return; }
+    var sorted = state.players.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var opts = '<option value="">— choose —</option>' + sorted.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join("");
+    var flags = cpFlags();
+    var w = payWeekKey();
+    box.innerHTML = '<div class="wrap"><table><thead><tr><th>#</th><th>Read as</th><th>Player</th><th class="money">Combat power</th><th>Check</th><th></th></tr></thead><tbody>' +
+      cp.rows.map(function (r, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.text || "(name not read)") + '</td>' +
+          '<td><select data-cpsel="' + i + '">' + opts.replace('value="' + r.pid + '"', 'value="' + r.pid + '" selected') + '</select></td>' +
+          '<td class="money"><input type="text" inputmode="numeric" class="money-input" data-cpval="' + i + '" value="' + (r.cp ? r.cp.toLocaleString("en-US") : "") + '" style="width:120px"></td>' +
+          '<td>' + (flags[i].length ? flags[i].map(function (f) { return '<span class="' + (f.e ? "flagerr" : "flagwarn") + '">' + f.t + '</span>'; }).join("<br>") : '<span class="yes">OK</span>') + '</td>' +
+          '<td><button class="ghost small" type="button" data-cprm="' + i + '" aria-label="Remove row ' + (i + 1) + '">✕</button></td></tr>';
+      }).join("") + '</tbody></table></div>' +
+      '<div class="mActions"><button class="ghost" id="cpAddRow" type="button">Add row</button>' +
+      '<button class="ghost" id="cpClear" type="button">Clear</button>' +
+      '<button id="cpSave" type="button">Save ranking for ' + (w ? esc(weekLabel(w)) : "the week") + '</button></div>';
+  }
+  function renderCp() {
+    var col = isCollapsed("cp", false);
+    $("cpHead").innerHTML = tgBtn("cp", "Combat power", col) + "Combat power ranking";
+    $("cpBody").hidden = col;
+    $("cpUpload").hidden = !canEdit;
+    renderCpRank();
+  }
+  function renderCpRank() {
+    var out = $("cpRank"), w = payWeekKey();
+    if (!w) { out.innerHTML = '<div class="empty">Add a boss on the attendance page first. Rankings are saved per week.</div>'; return; }
+    var list = rankedList(w);
+    if (!list.length) { out.innerHTML = '<p class="hint" style="margin-top:12px">No combat power ranking is saved for ' + esc(weekLabel(w)) + ' yet.</p>'; return; }
+    var rec = state.power[w], when = rec && rec.ts ? new Date(rec.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+    out.innerHTML = '<h3 style="margin:14px 0 6px;font-size:1.05rem">' + esc(weekLabel(w)) + '<span class="hint" style="margin-left:8px">' + list.length + ' players' + (when ? ' · saved ' + esc(when) : '') + '</span></h3>' +
+      '<div class="wrap"><table><thead><tr><th>Rank</th><th class="first">Player (IGN)</th><th class="money">Combat power</th><th>Attendance this week</th><th>Payroll</th></tr></thead><tbody>' +
+      list.map(function (x, i) {
+        return '<tr><td>' + (i + 1) + '</td><td class="first"><strong>' + esc(x.p.name) + '</strong></td><td class="money">' + x.cp.toLocaleString("en-US") + '</td>' +
+          '<td class="pct ' + cls(x.att) + '">' + x.att.toFixed(1) + '%</td><td>' + (i < 10 ? "Top " + (i + 1) : "–") + '</td></tr>';
+      }).join("") + '</tbody></table></div>' +
+      (canEdit ? '<div class="mActions"><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button></div>' : "");
+  }
+
+  function renderAll() { renderCp(); renderPayroll(); }
+
+  /* ---------- events ---------- */
+  $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
+  $("cpSection").addEventListener("click", function (e) {
+    var tg = e.target.closest("button[data-tg]");
+    if (tg) { var k = tg.getAttribute("data-tg"); state.collapsed[k] = !isCollapsed(k, false); save(); renderCp(); return; }
+    if (e.target.id === "cpPick") { $("cpFile").click(); return; }
+    var rmImg = e.target.closest("button[data-cprmimg]");
+    if (rmImg && !cp.busy) {
+      var it = cp.items.splice(Number(rmImg.getAttribute("data-cprmimg")), 1)[0];
+      if (it) URL.revokeObjectURL(it.url);
+      renderCpThumbs(); return;
+    }
+    var rm = e.target.closest("button[data-cprm]");
+    if (rm) { cp.rows.splice(Number(rm.getAttribute("data-cprm")), 1); renderCpReview(); return; }
+    if (e.target.id === "cpAddRow") { cp.rows.push({ text: "", cp: 0, pid: "", score: 0 }); renderCpReview(); return; }
+    if (e.target.id === "cpClear") { clearCp(); return; }
+    if (e.target.id === "cpDelete" && canEdit) {
+      var w0 = payWeekKey();
+      if (w0 && window.confirm("Delete the saved combat power ranking for " + weekLabel(w0) + "?")) { delete state.power[w0]; save(); renderAll(); }
+      return;
+    }
+    if (e.target.id === "cpSave" && canEdit) {
+      var w = payWeekKey();
+      if (!w) { setCpStatus("Add a boss on the attendance page first."); return; }
+      var flags = cpFlags();
+      if (flags.some(function (f) { return f.some(function (x) { return x.e && x.t !== "Choose a player"; }); })) { setCpStatus("Fix the rows marked in red first (duplicates or numbers that look wrong)."); return; }
+      var list = cp.rows.filter(function (r) { return r.pid && r.cp >= 1000; }).map(function (r) { return { p: r.pid, cp: r.cp }; });
+      if (!list.length) { setCpStatus("There is nothing to save yet. Choose a player for each row."); return; }
+      var skipped = cp.rows.length - list.length;
+      if (state.power[w] && !window.confirm("This week already has a saved ranking. Replace it?")) return;
+      state.power[w] = { ts: Date.now(), list: list };
+      save();
+      clearCp();
+      setCpStatus("Saved " + list.length + " players for " + weekLabel(w) + (skipped ? " (" + skipped + " rows without a player were skipped)." : "."));
+      renderAll();
+    }
+  });
+  $("cpSection").addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.hasAttribute("data-cpval")) {
+      var r = cp.rows[Number(t.getAttribute("data-cpval"))];
+      if (r) r.cp = parseInt(String(t.value).replace(/[^0-9]/g, ""), 10) || 0;
+    }
+  });
+  $("cpSection").addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.hasAttribute("data-cpsel")) { var r = cp.rows[Number(t.getAttribute("data-cpsel"))]; if (r) { r.pid = t.value; renderCpReview(); } }
+    else if (t.hasAttribute("data-cpval")) renderCpReview();
+  });
+  $("cpFile").addEventListener("change", function (e) { cpAddFiles(e.target.files); e.target.value = ""; });
+  document.addEventListener("paste", function (e) {
+    if (!canEdit || isCollapsed("cp", false)) return;
+    var tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
+    for (var i = 0; i < items.length; i++) if (items[i].type.indexOf("image") === 0) got.push(items[i].getAsFile());
+    if (got.length) { e.preventDefault(); cpAddFiles(got); }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    $("cpDrop").addEventListener(ev, function (e) { e.preventDefault(); $("cpDrop").classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    $("cpDrop").addEventListener(ev, function (e) { e.preventDefault(); $("cpDrop").classList.remove("over"); });
+  });
+  $("cpDrop").addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) cpAddFiles(e.dataTransfer.files); });
+
+  function setAllCollapsed(v) {
+    ["cp", "payroll"].concat(TYPES.map(function (t) { return "pay:" + t; }), POC_GROUPS.map(function (g) { return "payAll:" + g.key; }))
+      .forEach(function (k) { state.collapsed[k] = v; });
+    save(); renderAll();
+  }
+  $("collapseAll").addEventListener("click", function () { setAllCollapsed(true); });
+  $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });
+
+  /* ---------- online connection ---------- */
+  function updateAuthBar() {
+    document.body.classList.toggle("readonly", !canEdit);
+    $("saveNote").textContent = !CLOUD ? "The online setup is missing, so this page cannot load the data."
+      : (canEdit ? "Changes are saved online and are visible to everyone with the link." : "This page is public and read-only.");
+    var bar = $("authbar");
+    if (!CLOUD) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = curUser
+      ? '<span>' + (canEdit ? "Admin" : "Signed in (not an admin)") + ': ' + esc(curUser.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Admin sign in</button>';
+  }
+  $("authbar").addEventListener("click", function (e) {
+    if (!cloud || !cloud.ready) { if (e.target.id === "signInBtn") showMsg("Still connecting. Try again in a moment."); return; }
+    if (e.target.id === "signInBtn") BM.signIn(cloud, function (err) { showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + "."); });
+    if (e.target.id === "signOutBtn") BM.signOut(cloud);
+  });
+  function onRoster(snap) {
+    if (snap.metadata && snap.metadata.fromCache && !snap.exists()) return;
+    var d = snap.exists() ? snap.data() : {};
+    state.players = d.players || []; state.bosses = d.bosses || [];
+    state.weekStart = d.weekStart === undefined ? 1 : d.weekStart;
+    state.payroll = d.payroll || {}; state.payrollCfg = d.payrollCfg || null; state.power = d.power || {};
+    migrate();
+    lastSent = BM.canon({ payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power });
+    loaded = true;
+    renderAll();
+  }
+  function onMarks(snap) {
+    if (snap.metadata && snap.metadata.fromCache && snap.empty) return;
+    var marks = {};
+    snap.forEach(function (d) { (d.data().present || []).forEach(function (pid) { marks[mk(pid, d.id)] = true; }); });
+    state.marks = marks;
+    renderAll();
+  }
+  function onAuth(user) {
+    curUser = user;
+    canEdit = !!user && BM.isAdmin(user.email);
+    updateAuthBar();
+    showMsg(user && !canEdit ? "This Google account is not on the admin list, so the page stays read-only." : "");
+    renderAll();
+  }
+  function onError() { showMsg("Could not load the data from the online database. Check your connection and that the database rules are published."); }
+
+  try {
+    var u = JSON.parse(localStorage.getItem(UIKEY));
+    if (u) { state.payMode = u.payMode || "DEF"; state.collapsed = u.collapsed || {}; payWeek = u.week || null; }
+  } catch (e) {}
+  migrate();
+  updateAuthBar();
+  renderAll();
+  if (CLOUD) BM.connect({ onRoster: onRoster, onMarks: onMarks, onAuth: onAuth, onError: onError }).then(function (c) { cloud = c; });
+})();
+</script>
+</body>
+</html>
