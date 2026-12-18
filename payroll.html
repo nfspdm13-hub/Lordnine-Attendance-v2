@@ -91,6 +91,7 @@
   .flagwarn { color: var(--mid, #d6a24a); }
   .flagerr { color: var(--low); }
   tr.cutoff td { border-top: 2px solid var(--accent); }
+  tr.paid td { opacity: .65; }
 </style>
 </head>
 <body>
@@ -179,7 +180,7 @@
   var TYPES = BM.TYPES;
   var CLOUD = BM.configured();
   var UIKEY = "bossAttendance.payui.v1";
-  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, adminPct: null, payMode: "DEF", collapsed: {} };
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, adminPct: null, payMode: "DEF", collapsed: {}, groupTypes: null };
   var canEdit = false, isOwner = false, loaded = false, curUser = null, cloud = null, lastSent = null;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return BM.esc(s); }
@@ -233,7 +234,7 @@
     });
   }
   function save() {
-    try { localStorage.setItem(UIKEY, JSON.stringify({ payMode: state.payMode, collapsed: state.collapsed, week: payWeek })); } catch (e) {}
+    try { localStorage.setItem(UIKEY, JSON.stringify({ payMode: state.payMode, collapsed: state.collapsed, week: payWeek, groupTypes: state.groupTypes })); } catch (e) {}
     syncPayroll();
   }
 
@@ -341,6 +342,40 @@
       share: share, rem: eligible.length ? pool - share * eligible.length : 0, minAtt: minAtt, unit: tc.unit, hasSpecial: tc.special };
   }
 
+  /* "Paid" ticks, saved per week with the payroll: type:Rift, type:Conquest, grp:MrV, grp:Aftermath */
+  function selTypes() {
+    var g = state.groupTypes, sel = TYPES.filter(function (t) { return !g || g.indexOf(t) !== -1; });
+    return sel.length ? sel : TYPES.slice();
+  }
+  function paidOn(w, key, pid) { var pay = payOf(w, false), m = pay && pay.paid && pay.paid[key]; return !!(m && m[pid]); }
+  function setPaid(w, key, pid, on) {
+    var pay = payOf(w, true);
+    if (!pay.paid) pay.paid = {};
+    if (on) (pay.paid[key] || (pay.paid[key] = {}))[pid] = true;
+    else if (pay.paid[key]) { delete pay.paid[key][pid]; if (!Object.keys(pay.paid[key]).length) delete pay.paid[key]; }
+  }
+  function paidBox(w, key, label, p) {
+    var on = paidOn(w, key, p.id);
+    if (!canEdit) return on ? '<span class="yes" role="img" aria-label="Paid">✓</span>' : '<span class="no" role="img" aria-label="Not paid">–</span>';
+    return '<input type="checkbox" data-paid="' + esc(key) + '" data-pid="' + esc(p.id) + '" data-plabel="' + esc(label) + '" data-pname="' + esc(p.name) + '"' + (on ? " checked" : "") + ' aria-label="Mark ' + esc(p.name) + ' as paid">';
+  }
+  function nameList(names) { return names.length > 4 ? names.slice(0, 4).join(", ") + " and " + (names.length - 4) + " more" : names.join(", "); }
+  var paidLog = { map: {}, timer: null };
+  function flushPaid() {
+    clearTimeout(paidLog.timer);
+    Object.keys(paidLog.map).forEach(function (k) {
+      var e = paidLog.map[k];
+      logc("Payroll", (e.on ? "Marked as paid: " : "Unmarked as paid: ") + nameList(e.names) + " (" + e.label + ", " + e.week + ")");
+    });
+    paidLog.map = {};
+  }
+  function logPaid(label, name, on, w) {
+    var k = label + "|" + (on ? 1 : 0) + "|" + w;
+    (paidLog.map[k] || (paidLog.map[k] = { label: label, on: on, week: weekLabel(w), names: [] })).names.push(name);
+    clearTimeout(paidLog.timer); paidLog.timer = setTimeout(flushPaid, 20000);
+  }
+  window.addEventListener("pagehide", flushPaid);
+
   function fmtMoney(c, cur) {
     return (cur === "USD" ? "$" : "₱") + (c / 100).toLocaleString(cur === "USD" ? "en-US" : "en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
@@ -369,7 +404,7 @@
     var cv = isRD ? function (c) { return c; } : ctx.conv;
     var F = isRD ? fmtRD : function (c) { return fmtMoney(c, cur); };
     var unitLabel = isRD ? "RD" : cur;
-    var tot = { base: 0, special: 0, total: 0 };
+    var tot = { base: 0, special: 0, total: 0 }, paidN = 0;
     var shown = r.rows.filter(function (x) { return x.elig || x.special > 0 || x.forfeit.length; });
     var body = shown.map(function (x) {
       var b = cv(x.base), sp = cv(x.special), tt = cv(x.total);
@@ -378,7 +413,9 @@
       var el = x.elig ? '<span class="yes" role="img" aria-label="Eligible">✓</span>' : '<span class="no" role="img" aria-label="Not eligible">–</span>';
       var attCell = '<td class="pct ' + cls(x.att) + '">' + x.att.toFixed(1) + '%</td>';
       if (!r.hasSpecial) {
-        return '<tr><td class="first"><strong>' + esc(x.p.name) + '</strong></td>' + attCell + '<td>' + el + '</td><td class="money"><strong>' + F(tt) + '</strong></td></tr>';
+        var pd = paidOn(w, "type:" + t, x.p.id);
+        if (pd) paidN++;
+        return '<tr' + (pd ? ' class="paid"' : '') + '><td class="first"><strong>' + esc(x.p.name) + '</strong></td>' + attCell + '<td>' + el + '</td><td class="money"><strong>' + F(tt) + '</strong></td><td>' + paidBox(w, "type:" + t, t, x.p) + '</td></tr>';
       }
       return '<tr><td class="first"><strong>' + esc(x.p.name) + '</strong></td>' +
         '<td>' + (role.length ? esc(role.join(" · ")) : "–") + '</td>' + attCell + '<td>' + el + '</td>' +
@@ -395,9 +432,9 @@
         F(tot.special) + '</td><td class="money">' + F(tot.total) + '</td></tr></tfoot></table></div>';
     } else {
       out.innerHTML = '<div class="wrap"><table><thead><tr><th class="first">Player (IGN)</th><th>Attendance</th><th>Eligible</th>' +
-        '<th class="money">Share (' + unitLabel + ')</th></tr></thead><tbody>' +
-        (body || '<tr><td colspan="4" class="empty">Nobody is eligible yet.</td></tr>') +
-        '</tbody><tfoot><tr><td class="first">Total, ' + shown.length + ' players</td><td></td><td></td><td class="money">' + F(tot.total) + '</td></tr></tfoot></table></div>';
+        '<th class="money">Share (' + unitLabel + ')</th><th>Paid</th></tr></thead><tbody>' +
+        (body || '<tr><td colspan="5" class="empty">Nobody is eligible yet.</td></tr>') +
+        '</tbody><tfoot><tr><td class="first">Total, ' + shown.length + ' players</td><td></td><td></td><td class="money">' + F(tot.total) + '</td><td>' + paidN + ' of ' + shown.length + ' paid</td></tr></tfoot></table></div>';
     }
 
     var parts = [];
@@ -419,13 +456,15 @@
     var out = $("payAll");
     var any = results.some(function (r) { return r.sales > 0; });
     if (!w || ctx.usdMissing || !any) { out.innerHTML = ""; return; }
-    var rate = ctx.rate, byId = {};
-    results.forEach(function (r, i) {
-      r.rows.forEach(function (x) {
+    var rate = ctx.rate, sel = selTypes(), selIdx = sel.map(function (t) { return TYPES.indexOf(t); });
+    var hasPhp = selIdx.some(function (i) { return results[i].unit !== "RD"; });
+    var byId = {};
+    selIdx.forEach(function (i) {
+      results[i].rows.forEach(function (x) {
         if (!x.total) return;
-        var e = byId[x.p.id] || (byId[x.p.id] = { name: x.p.name, raw: TYPES.map(function () { return 0; }), php: 0, rd: 0 });
+        var e = byId[x.p.id] || (byId[x.p.id] = { p: x.p, name: x.p.name, raw: TYPES.map(function () { return 0; }), php: 0, rd: 0 });
         e.raw[i] += x.total;
-        if (r.unit === "RD") e.rd += x.total; else e.php += x.total;
+        if (results[i].unit === "RD") e.rd += x.total; else e.php += x.total;
       });
     });
     function curOf(e) { return ctx.mode === "USD" ? "USD" : (ctx.mode === "DEF" && rate > 0 && usdDefault(e.name) ? "USD" : "PHP"); }
@@ -434,42 +473,49 @@
       var e = byId[id]; e.cur = curOf(e);
       buckets[pocKey(e.name) === POC_GROUPS[0].key ? 0 : 1].push(e);
     });
-    var html = '<p class="hint" style="margin-top:14px">Total per player, grouped by admin. Red Diamonds are listed separately and are not in the totals.' +
+    var html = '<div class="filterbar" style="margin-top:14px"><span class="hint">Show boss types:</span>' +
+      TYPES.map(function (t) { return '<label class="chk"><input type="checkbox" data-gt="' + esc(t) + '"' + (sel.indexOf(t) !== -1 ? " checked" : "") + '> ' + esc(t) + '</label>'; }).join("") +
+      '<span class="hint">Conquest is counted in Red Diamonds and is never added to the total.</span></div>' +
+      '<p class="hint">Total per player, grouped by admin, for the selected boss types.' +
       (ctx.mode === "DEF" && rate > 0 ? ' Paid in USD by default: ' + esc(USD_DEFAULT.join(", ")) + '.' : '') + '</p>';
     buckets.forEach(function (list, gi) {
       if (!list.length) return;
-      var g = POC_GROUPS[gi], key = "payAll:" + g.key, col = isCollapsed(key, false);
+      var g = POC_GROUPS[gi], key = "payAll:" + g.key, col = isCollapsed(key, false), pkey = "grp:" + g.key;
       list.sort(function (a, b) { return b.php - a.php || b.rd - a.rd || a.name.localeCompare(b.name); });
-      html += '<section class="paytype"><h3>' + tgBtn(key, g.title, col) + esc(g.title) + '<span class="meta">' + list.length + ' players paid</span></h3>';
+      var paidN = list.filter(function (e) { return paidOn(w, pkey, e.p.id); }).length;
+      html += '<section class="paytype"><h3>' + tgBtn(key, g.title, col) + esc(g.title) + '<span class="meta">' + list.length + ' players · ' + paidN + ' paid</span></h3>';
       if (!col) {
         var tot = { PHP: TYPES.map(function () { return 0; }), USD: TYPES.map(function () { return 0; }) };
         var grand = { PHP: 0, USD: 0 }, used = { PHP: false, USD: false }, rdSum = 0;
         var body = list.map(function (e) {
           var cv = e.cur === "USD" ? function (c) { return Math.round(c / rate); } : function (c) { return c; };
           var gtot = 0;
-          var cells = e.raw.map(function (c, i) {
+          var cells = selIdx.map(function (i) {
+            var c = e.raw[i];
             if (results[i].unit === "RD") { rdSum += c; return c ? fmtRD(c) : "–"; }
             var v = cv(c); tot[e.cur][i] += v; gtot += v;
             return v ? fmtMoney(v, e.cur) : "–";
           });
           grand[e.cur] += gtot; used[e.cur] = true;
-          return '<tr><td class="first"><strong>' + esc(e.name) + '</strong></td><td>' + e.cur + '</td>' +
+          return '<tr' + (paidOn(w, pkey, e.p.id) ? ' class="paid"' : '') + '><td class="first"><strong>' + esc(e.name) + '</strong></td><td>' + e.cur + '</td>' +
             cells.map(function (c) { return '<td class="money">' + c + '</td>'; }).join("") +
-            '<td class="money"><strong>' + fmtMoney(gtot, e.cur) + '</strong></td></tr>';
+            (hasPhp ? '<td class="money"><strong>' + fmtMoney(gtot, e.cur) + '</strong></td>' : '') +
+            '<td>' + paidBox(w, pkey, g.title, e.p) + '</td></tr>';
         }).join("");
-        var multi = used.PHP && used.USD, rdShown = false, foot = "";
+        var multi = used.PHP && used.USD, rdShown = false, foot = "", firstFoot = true;
         ["PHP", "USD"].forEach(function (c) {
           if (!used[c]) return;
           foot += '<tr><td class="first">Total' + (multi ? ' (' + c + ' players)' : '') + '</td><td></td>' +
-            TYPES.map(function (t, i) {
+            selIdx.map(function (i) {
               if (results[i].unit === "RD") return '<td class="money">' + (rdShown ? "" : fmtRD(rdSum)) + '</td>';
               return '<td class="money">' + fmtMoney(tot[c][i], c) + '</td>';
-            }).join("") + '<td class="money">' + fmtMoney(grand[c], c) + '</td></tr>';
-          rdShown = true;
+            }).join("") + (hasPhp ? '<td class="money">' + fmtMoney(grand[c], c) + '</td>' : '') +
+            '<td>' + (firstFoot ? paidN + ' of ' + list.length + ' paid' : '') + '</td></tr>';
+          rdShown = true; firstFoot = false;
         });
         html += '<div class="wrap"><table><thead><tr><th class="first">Player (IGN)</th><th>Pay in</th>' +
-          TYPES.map(function (t, i) { return '<th class="money">' + esc(t) + (results[i].unit === "RD" ? " (RD)" : "") + '</th>'; }).join("") +
-          '<th class="money">Total</th></tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
+          selIdx.map(function (i) { return '<th class="money">' + esc(TYPES[i]) + (results[i].unit === "RD" ? " (RD)" : "") + '</th>'; }).join("") +
+          (hasPhp ? '<th class="money">Total</th>' : '') + '<th>Paid</th></tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
       }
       html += '</section>';
     });
@@ -597,6 +643,11 @@
         t.value = tp.top[i] || ""; return;
       }
       tp.top[i] = t.value;
+    } else if (t.hasAttribute("data-paid")) {
+      if (!w) return;
+      setPaid(w, t.getAttribute("data-paid"), t.getAttribute("data-pid"), t.checked);
+      logPaid(t.getAttribute("data-plabel"), t.getAttribute("data-pname"), t.checked, w);
+      save();
     } else if (t.id === "payAutoTop") {
       if (!w) return;
       payOf(w, true).topAuto = t.checked;
@@ -618,6 +669,15 @@
     if (t.hasAttribute("data-adminpct")) { saveAdminPct(); return; }
     save();
   });
+  $("payroll").addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.hasAttribute || !t.hasAttribute("data-gt")) return;
+    var typ = t.getAttribute("data-gt"), cur = selTypes();
+    if (t.checked) { if (cur.indexOf(typ) === -1) cur.push(typ); } else cur = cur.filter(function (x) { return x !== typ; });
+    if (!cur.length) cur = [typ];
+    state.groupTypes = TYPES.filter(function (x) { return cur.indexOf(x) !== -1; });
+    save(); renderPayroll();
+  });
   $("payroll").addEventListener("focusin", function (e) {
     var k = ctlKey(e.target);
     if (k) focusVals[k] = e.target.type === "checkbox" ? String(e.target.checked) : e.target.value;
@@ -635,6 +695,7 @@
       out.push(q(t) + "," + q(isRD ? "Red Diamonds" : "Sales (PHP)") + "," + q(isRD ? r.sales : (r.sales / 100).toFixed(2)));
       var head = r.hasSpecial ? ["IGN", "Role", "Attendance %", "Eligible", "Sales share (PHP)", "Special %", "Special dividend (PHP)", "Total (PHP)"] : ["IGN", "Attendance %", "Eligible", isRD ? "Share (RD)" : "Share (PHP)"];
       if (!isRD && rate > 0) head.push("Total (USD)");
+      if (!r.hasSpecial) head.push("Paid");
       out.push(head.map(q).join(","));
       r.rows.forEach(function (x) {
         var amt = function (c) { return isRD ? String(c) : (c / 100).toFixed(2); };
@@ -642,8 +703,9 @@
           ? [x.p.name, x.roles.concat(x.forfeit.map(function (f) { return f + " (not eligible)"; })).join(" / "), x.att.toFixed(1), x.elig ? "Yes" : "No", amt(x.base), +x.specPct.toFixed(2), amt(x.special), amt(x.total)]
           : [x.p.name, x.att.toFixed(1), x.elig ? "Yes" : "No", amt(x.total)];
         if (!isRD && rate > 0) line.push((x.total / 100 / rate).toFixed(2));
+        if (!r.hasSpecial) line.push(paidOn(w, "type:" + t, x.p.id) ? "Yes" : "");
         out.push(line.map(q).join(","));
-        if (x.total) { var g = grand[x.p.name] || (grand[x.p.name] = { php: 0, rd: 0 }); if (isRD) g.rd += x.total; else g.php += x.total; }
+        if (x.total) { var g = grand[x.p.name] || (grand[x.p.name] = { php: 0, rd: 0, id: x.p.id }); if (isRD) g.rd += x.total; else g.php += x.total; }
       });
       out.push("");
     });
@@ -653,7 +715,7 @@
       out.push(q("All types, total per player by admin"));
       var gh = ["Group", "IGN", "Pay in", "Amount to pay", "Total (PHP)"];
       if (rate > 0) gh.push("Total (USD)");
-      gh.push("Conquest Red Diamonds");
+      gh.push("Conquest Red Diamonds", "Paid");
       out.push(gh.map(q).join(","));
       names.map(function (nm) {
         return { nm: nm, grp: pocKey(nm), usd: mode === "USD" || (mode === "DEF" && rate > 0 && usdDefault(nm)), g: grand[nm] };
@@ -663,7 +725,7 @@
         var amt = r.usd ? (rate > 0 ? (r.g.php / 100 / rate).toFixed(2) : "") : (r.g.php / 100).toFixed(2);
         var line = [r.grp, r.nm, r.usd && rate > 0 ? "USD" : "PHP", amt, (r.g.php / 100).toFixed(2)];
         if (rate > 0) line.push((r.g.php / 100 / rate).toFixed(2));
-        line.push(r.g.rd);
+        line.push(r.g.rd, paidOn(w, "grp:" + r.grp, r.g.id) ? "Yes" : "");
         out.push(line.map(q).join(","));
       });
     }
@@ -1090,7 +1152,7 @@
 
   try {
     var u = JSON.parse(localStorage.getItem(UIKEY));
-    if (u) { state.payMode = u.payMode || "DEF"; state.collapsed = u.collapsed || {}; payWeek = u.week || null; }
+    if (u) { state.payMode = u.payMode || "DEF"; state.collapsed = u.collapsed || {}; payWeek = u.week || null; state.groupTypes = Array.isArray(u.groupTypes) ? u.groupTypes : null; }
   } catch (e) {}
   migrate();
   updateAuthBar();
