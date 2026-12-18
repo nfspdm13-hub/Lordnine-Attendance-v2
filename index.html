@@ -195,6 +195,18 @@
   </div>
 </div>
 
+<div class="modal" id="pwModal" hidden role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+  <div class="modalbox">
+    <h2 id="pwTitle">Master password</h2>
+    <p class="hint">Enter the master password to delete all data.</p>
+    <input id="pwInput" type="password" autocomplete="off" aria-label="Master password">
+    <p class="stats" id="pwMsg" aria-live="polite"></p>
+    <div class="mActions">
+      <button class="ghost" id="pwCancel" type="button">Cancel</button>
+      <button id="pwOk" type="button">Continue</button>
+    </div>
+  </div>
+</div>
 <div class="modal" id="shotModal" hidden role="dialog" aria-modal="true" aria-labelledby="shotTitle">
   <div class="modalbox" style="max-width:980px">
     <h2 id="shotTitle">Attendance screenshots</h2>
@@ -578,13 +590,34 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     r.readAsText(f);
     e.target.value = "";
   });
+  var pwTries = 0, pwBlockedUntil = 0;
+  function openPw() { $("pwInput").value = ""; $("pwMsg").textContent = ""; $("pwModal").hidden = false; $("pwInput").focus(); }
+  function closePw() { $("pwModal").hidden = true; $("pwInput").value = ""; }
+  async function submitPw() {
+    if (Date.now() < pwBlockedUntil) { $("pwMsg").textContent = "Too many wrong attempts. Wait a minute and try again."; return; }
+    if (!(window.crypto && window.crypto.subtle)) { $("pwMsg").textContent = "The password cannot be checked here. Open the site through its https address."; return; }
+    var ok = await BM.checkResetPassword($("pwInput").value);
+    if (ok) { pwTries = 0; closePw(); doReset(); return; }
+    $("pwInput").value = "";
+    if (++pwTries >= 5) { pwTries = 0; pwBlockedUntil = Date.now() + 60000; $("pwMsg").textContent = "Too many wrong attempts. Wait a minute and try again."; }
+    else $("pwMsg").textContent = "Wrong password.";
+  }
+  $("pwOk").addEventListener("click", submitPw);
+  $("pwInput").addEventListener("keydown", function (e) { if (e.key === "Enter") submitPw(); });
+  $("pwCancel").addEventListener("click", closePw);
+  $("pwModal").addEventListener("click", function (e) { if (e.target === $("pwModal")) closePw(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("pwModal").hidden) closePw(); });
   $("reset").addEventListener("click", function () {
+    if (state.locked) { lockedMsg(); return; }
+    openPw();
+  });
+  function doReset() {
     if (state.locked) { lockedMsg(); return; }
     if (!window.confirm("Delete ALL players, bosses and check marks?")) return;
     state.bosses.forEach(removeBossShots);
     state = { players: [], bosses: [], marks: {}, weekStart: state.weekStart, view: state.view, week: "latest", typeFilter: state.typeFilter, hideZero: state.hideZero, collapsed: state.collapsed, locked: false };
     cloud.allowWipe = true; save(); cloud.allowWipe = false; render();
-  });
+  }
 
 
   $("lockBtn").addEventListener("click", function () {

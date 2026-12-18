@@ -151,5 +151,20 @@
   };
   BM.signOut = function (cloud) { return cloud.authMod.signOut(cloud.auth); };
 
+
+  /* ---------- master password for "Delete all data" (only a slow hash is stored here, not the password) ---------- */
+  BM.RESET_SALT = "bloodmoon-reset-v1";
+  BM.RESET_ITER = 150000;
+  BM.RESET_HASH = "2fbd1932e3d49f0015757ea34f30f815a99fa54cbd25ba90b4b427d706ad8228";
+  BM.checkResetPassword = async function (pw) {
+    try {
+      var enc = new TextEncoder();
+      var key = await crypto.subtle.importKey("raw", enc.encode(String(pw)), "PBKDF2", false, ["deriveBits"]);
+      var bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode(BM.RESET_SALT), iterations: BM.RESET_ITER, hash: "SHA-256" }, key, 256);
+      var hex = Array.prototype.map.call(new Uint8Array(bits), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      return hex === BM.RESET_HASH;
+    } catch (e) { return false; }
+  };
+
   root.BM = BM;
 })(window);

@@ -649,11 +649,12 @@
       return { p: byId[x.p], cp: Number(x.cp) || 0, att: weekAttPct(byId[x.p], w) };
     }).sort(function (a, b) { return b.cp - a.cp || b.att - a.att || a.p.name.localeCompare(b.p.name); });
   }
+  function rankLocked(w) { var r = w && state.power && state.power[w]; return !!(r && r.locked); }
   function powerTop(w) { return w ? rankedList(w).slice(0, 10).map(function (x) { return x.p.id; }) : []; }
   function autoTopOn(w) { var pay = payOf(w, false); return !(pay && pay.topAuto === false) && powerTop(w).length > 0; }
   function topFor(w, tp) { return autoTopOn(w) ? powerTop(w) : (tp.top || []); }
 
-  var cp = { items: [], rows: [], busy: false, token: 0 };
+  var cp = { items: [], rows: [], busy: false, token: 0, editing: null };
   var TESS_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
   function loadTesseract() {
     return new Promise(function (resolve, reject) {
@@ -725,11 +726,12 @@
   }
   function clearCp() {
     cp.items.forEach(function (it) { URL.revokeObjectURL(it.url); });
-    cp.items = []; cp.rows = []; cp.token++; cp.busy = false;
+    cp.items = []; cp.rows = []; cp.token++; cp.busy = false; cp.editing = null;
     renderCpThumbs(); renderCpReview(); setCpStatus("");
   }
   async function cpAddFiles(files) {
     if (!canEdit) return;
+    if (rankLocked(payWeekKey())) { setCpStatus("This week's ranking is locked. Click Unlock ranking first."); return; }
     var list = Array.prototype.filter.call(files || [], function (f) { return /^image\//.test(f.type); });
     if (!list.length) { setCpStatus("Please choose image files."); return; }
     if (cp.busy) { setCpStatus("Still reading the previous screenshots. Try again in a moment."); return; }
@@ -783,8 +785,8 @@
     var sorted = state.players.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
     var opts = '<option value="">— choose —</option>' + sorted.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join("");
     var flags = cpFlags();
-    var w = payWeekKey();
-    box.innerHTML = '<div class="wrap"><table><thead><tr><th>#</th><th>Read as</th><th>Player</th><th class="money">Combat power</th><th>Check</th><th></th></tr></thead><tbody>' +
+    var w = cp.editing || payWeekKey();
+    box.innerHTML = (cp.editing ? '<p class="hint" style="margin-top:12px">Editing the saved ranking for <b>' + esc(weekLabel(cp.editing)) + '</b>. Nothing changes until you click Save changes.</p>' : '') + '<div class="wrap"><table><thead><tr><th>#</th><th>Read as</th><th>Player</th><th class="money">Combat power</th><th>Check</th><th></th></tr></thead><tbody>' +
       cp.rows.map(function (r, i) {
         return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.text || "(name not read)") + '</td>' +
           '<td><select data-cpsel="' + i + '">' + opts.replace('value="' + r.pid + '"', 'value="' + r.pid + '" selected') + '</select></td>' +
@@ -793,14 +795,14 @@
           '<td><button class="ghost small" type="button" data-cprm="' + i + '" aria-label="Remove row ' + (i + 1) + '">✕</button></td></tr>';
       }).join("") + '</tbody></table></div>' +
       '<div class="mActions"><button class="ghost" id="cpAddRow" type="button">Add row</button>' +
-      '<button class="ghost" id="cpClear" type="button">Clear</button>' +
-      '<button id="cpSave" type="button">Save ranking for ' + (w ? esc(weekLabel(w)) : "the week") + '</button></div>';
+      '<button class="ghost" id="cpClear" type="button">' + (cp.editing ? "Cancel editing" : "Clear") + '</button>' +
+      '<button id="cpSave" type="button">' + (cp.editing ? "Save changes" : "Save ranking for " + (w ? esc(weekLabel(w)) : "the week")) + '</button></div>';
   }
   function renderCp() {
     var col = isCollapsed("cp", false);
     $("cpHead").innerHTML = tgBtn("cp", "Combat power", col) + "Combat power ranking";
     $("cpBody").hidden = col;
-    $("cpUpload").hidden = !canEdit;
+    $("cpUpload").hidden = !canEdit || rankLocked(payWeekKey());
     renderCpRank();
   }
   function renderCpRank() {
@@ -808,14 +810,14 @@
     if (!w) { out.innerHTML = '<div class="empty">Add a boss on the attendance page first. Rankings are saved per week.</div>'; return; }
     var list = rankedList(w);
     if (!list.length) { out.innerHTML = '<p class="hint" style="margin-top:12px">No combat power ranking is saved for ' + esc(weekLabel(w)) + ' yet.</p>'; return; }
-    var rec = state.power[w], when = rec && rec.ts ? new Date(rec.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
-    out.innerHTML = '<h3 style="margin:14px 0 6px;font-size:1.05rem">' + esc(weekLabel(w)) + '<span class="hint" style="margin-left:8px">' + list.length + ' players' + (when ? ' · saved ' + esc(when) : '') + '</span></h3>' +
+    var lk = rankLocked(w), rec = state.power[w], when = rec && rec.ts ? new Date(rec.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+    out.innerHTML = '<h3 style="margin:14px 0 6px;font-size:1.05rem">' + esc(weekLabel(w)) + '<span class="hint" style="margin-left:8px">' + list.length + ' players' + (when ? ' · saved ' + esc(when) : '') + (lk ? ' · locked' : '') + '</span></h3>' +
       '<div class="wrap"><table><thead><tr><th>Rank</th><th class="first">Player (IGN)</th><th class="money">Combat power</th><th>Attendance this week</th><th>Payroll</th></tr></thead><tbody>' +
       list.map(function (x, i) {
         return '<tr><td>' + (i + 1) + '</td><td class="first"><strong>' + esc(x.p.name) + '</strong></td><td class="money">' + x.cp.toLocaleString("en-US") + '</td>' +
           '<td class="pct ' + cls(x.att) + '">' + x.att.toFixed(1) + '%</td><td>' + (i < 10 ? "Top " + (i + 1) : "–") + '</td></tr>';
       }).join("") + '</tbody></table></div>' +
-      (canEdit ? '<div class="mActions"><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button></div>' : "");
+      (canEdit ? '<div class="mActions">' + (lk ? '' : '<button class="ghost" id="cpEdit" type="button">Edit this ranking</button><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button>') + '<button class="ghost" id="cpLock" type="button">' + (lk ? 'Unlock ranking' : 'Lock ranking') + '</button></div>' : "") + (lk && canEdit ? '<p class="hint">This ranking is locked. Click Unlock ranking to edit, replace or delete it.</p>' : "");
   }
 
   function renderAll() { renderCp(); renderPayroll(); }
@@ -836,24 +838,58 @@
     if (rm) { cp.rows.splice(Number(rm.getAttribute("data-cprm")), 1); renderCpReview(); return; }
     if (e.target.id === "cpAddRow") { cp.rows.push({ text: "", cp: 0, pid: "", score: 0 }); renderCpReview(); return; }
     if (e.target.id === "cpClear") { clearCp(); return; }
+    if (e.target.id === "cpLock" && canEdit) {
+      var wl = payWeekKey(), rl = wl && state.power[wl];
+      if (!rl) return;
+      if (rl.locked) {
+        if (!window.confirm("Unlock this week's combat power ranking so it can be changed?")) return;
+        delete rl.locked;
+      } else {
+        if (cp.editing === wl) clearCp();
+        rl.locked = true;
+      }
+      save(); renderAll();
+      return;
+    }
     if (e.target.id === "cpDelete" && canEdit) {
       var w0 = payWeekKey();
-      if (w0 && window.confirm("Delete the saved combat power ranking for " + weekLabel(w0) + "?")) { delete state.power[w0]; save(); renderAll(); }
+      if (w0 && rankLocked(w0)) { setCpStatus("This week's ranking is locked. Click Unlock ranking first."); return; }
+      if (w0 && window.confirm("Delete the saved combat power ranking for " + weekLabel(w0) + "?")) {
+        delete state.power[w0];
+        if (cp.editing === w0) clearCp();
+        save(); renderAll();
+      }
+      return;
+    }
+    if (e.target.id === "cpEdit" && canEdit) {
+      var we = payWeekKey(), saved = we ? rankedList(we) : [];
+      if (!we || !saved.length || cp.busy) return;
+      if (rankLocked(we)) { setCpStatus("This week's ranking is locked. Click Unlock ranking first."); return; }
+      if (cp.rows.length && !window.confirm("The review table has rows that are not saved. Replace them with the saved ranking?")) return;
+      cp.items.forEach(function (it) { URL.revokeObjectURL(it.url); });
+      cp.items = []; renderCpThumbs();
+      cp.rows = saved.map(function (x) { return { text: "saved", cp: x.cp, pid: x.p.id, score: 1 }; });
+      cp.editing = we;
+      renderCpReview();
+      setCpStatus("Change names or numbers, remove or add rows, or add more screenshots, then click Save changes.");
+      $("cpReview").scrollIntoView && $("cpReview").scrollIntoView({ block: "nearest" });
       return;
     }
     if (e.target.id === "cpSave" && canEdit) {
-      var w = payWeekKey();
+      var w = cp.editing || payWeekKey();
       if (!w) { setCpStatus("Add a boss on the attendance page first."); return; }
+      if (rankLocked(w)) { setCpStatus("This week's ranking is locked. Click Unlock ranking first."); return; }
       var flags = cpFlags();
       if (flags.some(function (f) { return f.some(function (x) { return x.e && x.t !== "Choose a player"; }); })) { setCpStatus("Fix the rows marked in red first (duplicates or numbers that look wrong)."); return; }
       var list = cp.rows.filter(function (r) { return r.pid && r.cp >= 1000; }).map(function (r) { return { p: r.pid, cp: r.cp }; });
       if (!list.length) { setCpStatus("There is nothing to save yet. Choose a player for each row."); return; }
       var skipped = cp.rows.length - list.length;
-      if (state.power[w] && !window.confirm("This week already has a saved ranking. Replace it?")) return;
+      var wasEditing = !!cp.editing;
+      if (!wasEditing && state.power[w] && !window.confirm("This week already has a saved ranking. Replace it?")) return;
       state.power[w] = { ts: Date.now(), list: list };
       save();
       clearCp();
-      setCpStatus("Saved " + list.length + " players for " + weekLabel(w) + (skipped ? " (" + skipped + " rows without a player were skipped)." : "."));
+      setCpStatus((wasEditing ? "Changes saved: " : "Saved ") + list.length + " players for " + weekLabel(w) + (skipped ? " (" + skipped + " rows without a player were skipped)." : "."));
       renderAll();
     }
   });
