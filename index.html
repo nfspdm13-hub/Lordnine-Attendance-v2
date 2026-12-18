@@ -87,6 +87,17 @@
   .paytype h3 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
   .tg { margin-right: 8px; padding: 0 9px; min-width: 30px; }
   h2 .tg, h3 .tg { font-size: .9rem; vertical-align: middle; }
+  .filterbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; padding: 10px 12px; margin: 8px 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .fld { display: grid; gap: 3px; }
+  .fld label { font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .fld select, .fld input { width: auto; min-width: 0; padding: 6px 9px; }
+  .fld.grow { flex: 1 1 170px; }
+  .fld.grow input { width: 100%; }
+  .chk { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding-bottom: 7px; color: var(--ink); }
+  .fsp { flex: 1 1 0; }
+  .actionbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+  .agroup { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .agroup button { padding: 6px 11px; }
 </style>
 </head>
 <body>
@@ -115,49 +126,59 @@
   </div>
   </details>
 
-  <div class="toolbar">
-    <label for="week">Week</label>
-    <select id="week"></select>
-    <label for="weekStart" class="adminonly">Week starts on</label>
-    <select id="weekStart" class="adminonly">
-      <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
-      <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
-      <option value="0">Sunday</option>
-    </select>
-    <label for="typeFilter">Show</label>
-    <select id="typeFilter"></select>
-    <label for="view">Layout</label>
-    <select id="view">
-      <option value="bosses">Bosses as rows</option>
-      <option value="players">Players as rows</option>
-    </select>
+  <div class="filterbar" role="group" aria-label="Filters">
+    <div class="fld"><label for="week">Week</label><select id="week"></select></div>
+    <div class="fld adminonly"><label for="weekStart">Week starts on</label>
+      <select id="weekStart">
+        <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+        <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
+        <option value="0">Sunday</option>
+      </select>
+    </div>
+    <div class="fld"><label for="typeFilter">Boss type</label><select id="typeFilter"></select></div>
+    <div class="fld"><label for="view">Layout</label>
+      <select id="view">
+        <option value="bosses">Bosses as rows</option>
+        <option value="players">Players as rows</option>
+      </select>
+    </div>
+    <div class="fld grow"><label for="search">Search</label><input id="search" type="text" placeholder="Search player" aria-label="Search player"></div>
+    <div class="fld"><label for="sort">Sort</label>
+      <select id="sort" aria-label="Sort players">
+        <option value="added">Order added</option>
+        <option value="name">Name A–Z</option>
+        <option value="pctDesc" selected>Highest attendance</option>
+        <option value="pctAsc">Lowest attendance</option>
+      </select>
+    </div>
+    <div class="fld"><label for="attFilter">Attendance</label>
+      <select id="attFilter" aria-label="Filter players by attendance">
+        <option value="all">All attendance</option>
+        <option value="ge75">75% and above</option>
+        <option value="lt75">Below 75%</option>
+        <option value="mid">50% to 74%</option>
+        <option value="lt50">Below 50%</option>
+        <option value="zero">0% (never attended)</option>
+      </select>
+    </div>
+    <label class="chk"><input type="checkbox" id="hideZero"> Hide 0%</label>
+    <span class="fsp"></span>
+    <button class="ghost small" id="collapseAll" type="button">Collapse all</button>
+    <button class="ghost small" id="expandAll" type="button">Expand all</button>
   </div>
-  <div class="toolbar">
-    <input class="grow" id="search" type="text" placeholder="Search player" aria-label="Search player">
-    <select id="sort" aria-label="Sort players">
-      <option value="added">Order added</option>
-      <option value="name">Name A–Z</option>
-      <option value="pctDesc" selected>Highest attendance</option>
-      <option value="pctAsc">Lowest attendance</option>
-    </select>
-    <select id="attFilter" aria-label="Filter players by attendance">
-      <option value="all">All attendance</option>
-      <option value="ge75">75% and above</option>
-      <option value="lt75">Below 75%</option>
-      <option value="mid">50% to 74%</option>
-      <option value="lt50">Below 50%</option>
-      <option value="zero">0% (never attended)</option>
-    </select>
-    <label class="hint" style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="hideZero"> Hide 0%</label>
-    <button class="ghost adminonly" id="importBtn" type="button">Import screenshots</button>
-    <button class="ghost" id="exportCsv" type="button">Export CSV</button>
-    <button class="ghost adminonly" id="lockBtn" type="button">Lock attendance</button>
-    <button class="ghost" id="collapseAll" type="button">Collapse all</button>
-    <button class="ghost" id="expandAll" type="button">Expand all</button>
-    <button id="payLink" type="button">Payroll and combat power →</button>
-    <button class="ghost adminonly" id="backup" type="button">Backup file</button>
-    <button class="ghost adminonly" id="restoreBtn" type="button">Restore backup</button>
-    <input id="restoreFile" type="file" accept="application/json" hidden>
+  <div class="actionbar">
+    <div class="agroup" role="group" aria-label="Pages and lock">
+      <button id="payLink" type="button">Payroll and combat power →</button>
+      <button class="ghost adminonly" id="lockBtn" type="button">Lock attendance</button>
+      <button class="ghost" id="logLink" type="button" hidden>Changelog</button>
+    </div>
+    <div class="agroup" role="group" aria-label="Data tools">
+      <button class="ghost adminonly" id="importBtn" type="button">Import screenshots</button>
+      <button class="ghost" id="exportCsv" type="button">Export CSV</button>
+      <button class="ghost adminonly" id="backup" type="button">Backup file</button>
+      <button class="ghost adminonly" id="restoreBtn" type="button">Restore backup</button>
+      <input id="restoreFile" type="file" accept="application/json" hidden>
+    </div>
   </div>
   <p class="stats" id="stats"></p>
   <p class="hint adminonly" id="lockNote" hidden>Attendance is locked. Click "Unlock attendance" to add or change bosses, dates, players and tick boxes.</p>
@@ -458,15 +479,40 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     Array.prototype.forEach.call(document.querySelectorAll("#tableWrap .wrap"), function (w, i) { w.scrollLeft = xs[i] || 0; });
   }
 
+  /* ---------- Changelog (only the owner can read it) ---------- */
+  function logChange(area, text) { if (CLOUD && cloud.ready && canEdit && cloud.user) BM.log(cloud, cloud.user, area, text, "attendance"); }
+  function nameList(names) { return names.length > 4 ? names.slice(0, 4).join(", ") + " and " + (names.length - 4) + " more" : names.join(", "); }
+  function bossDesc(b) { return '"' + b.name + '" (' + b.type + (b.date ? ", " + b.date : "") + ")"; }
+  var tickLog = { map: {}, timer: null };
+  function flushTicks() {
+    clearTimeout(tickLog.timer);
+    Object.keys(tickLog.map).forEach(function (k) {
+      var e = tickLog.map[k], b = state.bosses.filter(function (x) { return x.id === e.bid; })[0];
+      logChange("Attendance", (e.on ? "Ticked " : "Unticked ") + nameList(e.names) + " for " + (b ? bossDesc(b) : "a boss"));
+    });
+    tickLog.map = {};
+  }
+  function logTick(on, pid, bid) {
+    var p = state.players.filter(function (x) { return x.id === pid; })[0];
+    if (!p) return;
+    var key = bid + "|" + (on ? 1 : 0);
+    (tickLog.map[key] || (tickLog.map[key] = { bid: bid, on: on, names: [] })).names.push(p.name);
+    clearTimeout(tickLog.timer); tickLog.timer = setTimeout(flushTicks, 30000);
+  }
+  window.addEventListener("pagehide", flushTicks);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushTicks(); });
+
   /* ---------- Events ---------- */
   $("addPlayers").addEventListener("click", function () {
     if (state.locked) { lockedMsg(); return; }
     var names = $("newPlayers").value.split(/[\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean);
     var have = {};
     state.players.forEach(function (p) { have[p.name.toLowerCase()] = true; });
+    var added = [];
     names.forEach(function (n) {
-      if (!have[n.toLowerCase()]) { state.players.push({ id: uid(), name: n }); have[n.toLowerCase()] = true; }
+      if (!have[n.toLowerCase()]) { state.players.push({ id: uid(), name: n }); have[n.toLowerCase()] = true; added.push(n); }
     });
+    if (added.length) logChange("Attendance", "Added " + (added.length === 1 ? "player " : added.length + " players: ") + nameList(added));
     $("newPlayers").value = ""; save(); render();
   });
 
@@ -476,6 +522,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     if (!n) return;
     var d = $("bossDate").value || iso(new Date());
     state.bosses.push({ id: uid(), name: n, date: d, type: $("bossType").value });
+    logChange("Attendance", "Added boss " + bossDesc(state.bosses[state.bosses.length - 1]));
     state.week = weekOf(d);
     $("bossName").value = "";
     save(); render();
@@ -487,6 +534,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     if (state.locked) { t.checked = !t.checked; lockedMsg(); return; }
     var key = mk(t.getAttribute("data-p"), t.getAttribute("data-b"));
     if (t.checked) state.marks[key] = true; else delete state.marks[key];
+    logTick(t.checked, t.getAttribute("data-p"), t.getAttribute("data-b"));
     save(); rerender();
   });
 
@@ -503,12 +551,14 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     if (act === "delPlayer") {
       var p = state.players.filter(function (x) { return x.id === id; })[0];
       if (!p || !window.confirm("Delete " + p.name + " and their attendance?")) return;
+      logChange("Attendance", "Deleted player " + p.name + " and their attendance");
       state.players = state.players.filter(function (x) { return x.id !== id; });
       Object.keys(state.marks).forEach(function (k) { if (k.indexOf(id + "|") === 0) delete state.marks[k]; });
     }
     if (act === "delBoss") {
       var bo = state.bosses.filter(function (x) { return x.id === id; })[0];
       if (!bo || !window.confirm("Delete boss \"" + bo.name + "\" and its attendance?")) return;
+      logChange("Attendance", "Deleted boss " + bossDesc(bo) + " and its attendance");
       state.bosses = state.bosses.filter(function (x) { return x.id !== id; });
       Object.keys(state.marks).forEach(function (k) { if (k.split("|")[1] === id) delete state.marks[k]; });
       removeBossShots(bo);
@@ -522,15 +572,25 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
       if (nd === null) return;
       var nt = window.prompt("Type (" + TYPES.join(", ") + "):", eb.type);
       if (nt === null) return;
+      var before = { name: eb.name, type: eb.type, date: eb.date || "" };
       if (nn.trim()) eb.name = nn.trim();
       TYPES.forEach(function (t) { if (t.toLowerCase() === nt.trim().toLowerCase()) eb.type = t; });
       if (/^\d{4}-\d{2}-\d{2}$/.test(nd.trim())) eb.date = nd.trim();
+      var diffs = [];
+      if (before.name !== eb.name) diffs.push("name " + before.name + " → " + eb.name);
+      if (before.date !== (eb.date || "")) diffs.push("date " + before.date + " → " + eb.date);
+      if (before.type !== eb.type) diffs.push("type " + before.type + " → " + eb.type);
+      if (diffs.length) logChange("Attendance", "Edited boss \"" + before.name + "\": " + diffs.join("; "));
     }
     save(); rerender();
   });
 
   $("week").addEventListener("change", function () { state.week = $("week").value; save(); render(); });
-  $("weekStart").addEventListener("change", function () { state.weekStart = Number($("weekStart").value); state.week = "latest"; save(); render(); });
+  $("weekStart").addEventListener("change", function () {
+    state.weekStart = Number($("weekStart").value); state.week = "latest";
+    logChange("Settings", "Changed the first day of the week to " + $("weekStart").options[$("weekStart").selectedIndex].text);
+    save(); render();
+  });
   $("typeFilter").addEventListener("change", function () { state.typeFilter = $("typeFilter").value; save(); render(); });
   $("view").addEventListener("change", function () { state.view = $("view").value; save(); render(); });
   $("search").addEventListener("input", render);
@@ -579,6 +639,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
         var s = JSON.parse(r.result);
         if (!s.players || !s.bosses || !s.marks) throw new Error("bad");
         if (!window.confirm("Replace the current data with this backup?")) return;
+        logChange("System", "Restored a backup file (" + f.name + ")");
         state = s;
         if (state.weekStart === undefined) state.weekStart = 1;
         if (!state.view) state.view = "bosses";
@@ -615,6 +676,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     if (state.locked) { lockedMsg(); return; }
     if (!window.confirm("Delete ALL players, bosses and check marks?")) return;
     state.bosses.forEach(removeBossShots);
+    logChange("System", "Deleted ALL data (reset everything)");
     state = { players: [], bosses: [], marks: {}, weekStart: state.weekStart, view: state.view, week: "latest", typeFilter: state.typeFilter, hideZero: state.hideZero, collapsed: state.collapsed, locked: false };
     cloud.allowWipe = true; save(); cloud.allowWipe = false; render();
   }
@@ -624,6 +686,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     if (!canEdit) return;
     if (state.locked && !window.confirm("Unlock the attendance table so it can be edited?")) return;
     state.locked = !state.locked;
+    logChange("Attendance", state.locked ? "Locked attendance" : "Unlocked attendance");
     save(); render();
   });
   function setAllCollapsed(v) {
@@ -632,6 +695,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     save(); render();
   }
   $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
+  $("logLink").addEventListener("click", function () { window.location.href = "changelog.html"; });
   $("collapseAll").addEventListener("click", function () { setAllCollapsed(true); });
   $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });
   $("addPanel").addEventListener("toggle", function () {
@@ -895,6 +959,8 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     }
     Array.prototype.forEach.call(boxes, function (el) { state.marks[mk(el.getAttribute("data-pid"), imp.bossId)] = true; });
     var shotBoss = imp.bossId, shotFiles = (!$("saveShotRow").hidden && $("saveShot").checked) ? imp.items.map(function (it) { return it.file; }) : [];
+    var impBoss = state.bosses.filter(function (x) { return x.id === shotBoss; })[0];
+    logChange("Attendance", "Imported attendance from screenshots for " + (impBoss ? bossDesc(impBoss) : "a boss") + ": " + boxes.length + " players ticked" + ($("replaceMarks").checked ? " (replaced the existing ticks)" : ""));
     save(); closeImport(); rerender();
     if (shotFiles.length) saveShots(shotBoss, shotFiles);
   });
@@ -950,6 +1016,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     var b = bossById(bossId);
     if (added.length && b) {
       b.shotIds = shotIdsOf(b).concat(added); delete b.shot;
+      logChange("Screenshots", "Added " + added.length + " screenshot" + (added.length === 1 ? "" : "s") + " to " + bossDesc(b));
       save(); rerender();
     }
     if (lastErr) window.alert(shotError(lastErr, "saved") + (added.length ? " (" + added.length + " of " + files.length + " were saved.)" : ""));
@@ -1016,6 +1083,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
       if (!window.confirm("Delete this screenshot?")) return;
       var gone = del.getAttribute("data-sdel");
       removeShotDoc(gone);
+      logChange("Screenshots", "Deleted a screenshot from " + bossDesc(b));
       var left = shotIdsOf(b).filter(function (x) { return x !== gone; });
       delete b.shot;
       if (left.length) b.shotIds = left; else delete b.shotIds;
@@ -1112,6 +1180,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     var bar = $("authbar");
     if (!CLOUD) { bar.hidden = true; return; }
     bar.hidden = false;
+    $("logLink").hidden = !(cloud.user && canEdit && BM.isOwner(cloud.user.email));
     bar.innerHTML = cloud.user
       ? '<span>' + (canEdit ? "Admin" : "Signed in (not an admin)") + ': ' + esc(cloud.user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
       : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Admin sign in</button>';

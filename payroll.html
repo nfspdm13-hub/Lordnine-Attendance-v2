@@ -90,6 +90,7 @@
   .money-input { text-align: right; }
   .flagwarn { color: var(--mid, #d6a24a); }
   .flagerr { color: var(--low); }
+  tr.cutoff td { border-top: 2px solid var(--accent); }
 </style>
 </head>
 <body>
@@ -149,8 +150,6 @@
         <div>
           <label for="cfgMin">Minimum attendance to share in the sales (%)</label>
           <input id="cfgMin" type="number" min="0" max="100" step="any">
-          <label for="cfgAdmin">Admin dividend, each (% of sales)</label>
-          <input id="cfgAdmin" type="number" min="0" step="any">
         </div>
         <div>
           <label>Top 10 dividend by rank (% of sales, El Sera and Kransia)</label>
@@ -159,6 +158,10 @@
         <div>
           <label>Admins (fixed)</label>
           <p class="hint" id="adminFixed"></p>
+        </div>
+        <div id="ownerPct" hidden>
+          <label>Admin dividend per admin (% of sales). Only the owner sees and changes this.</label>
+          <div class="rankgrid" id="adminPctGrid"></div>
         </div>
       </div>
     </details>
@@ -176,8 +179,8 @@
   var TYPES = BM.TYPES;
   var CLOUD = BM.configured();
   var UIKEY = "bossAttendance.payui.v1";
-  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, payMode: "DEF", collapsed: {} };
-  var canEdit = false, loaded = false, curUser = null, cloud = null, lastSent = null;
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, adminPct: null, payMode: "DEF", collapsed: {} };
+  var canEdit = false, isOwner = false, loaded = false, curUser = null, cloud = null, lastSent = null;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return BM.esc(s); }
   function mk(p, b) { return BM.mk(p, b); }
@@ -249,6 +252,20 @@
   var USD_DEFAULT = ["Jinlong", "Red", "Tommi", "DanChaos"];
   function typeCfg(t) { return TYPE_CFG[t] || { special: false, unit: "PHP" }; }
   function nameKey(n) { return String(n).normalize("NFKC").trim().toLowerCase(); }
+  function adminPctOf(i) {
+    var v = state.adminPct && state.adminPct[i];
+    if (v === undefined || v === null || isNaN(Number(v))) v = state.payrollCfg && state.payrollCfg.adminPct;
+    var n = Number(v);
+    return n >= 0 ? n : 1.5;
+  }
+  function adminList() {
+    var out = [];
+    ADMIN_NAMES.forEach(function (n, i) {
+      var k = nameKey(n), pl = state.players.filter(function (x) { return nameKey(x.name) === k; })[0];
+      if (pl) out.push({ id: pl.id, pct: adminPctOf(i), name: n });
+    });
+    return out;
+  }
   function pocKey(name) {
     var k = nameKey(name);
     return POC_GROUPS[0].members.some(function (m) { return nameKey(m) === k; }) ? POC_GROUPS[0].key : POC_GROUPS[1].key;
@@ -312,7 +329,7 @@
     }
     if (tc.special) {
       topFor(w, tp).forEach(function (id, i) { if (id) giveSpecial(id, Number(cfg.rankPct[i]) || 0, "Top " + (i + 1), true); });
-      adminIds().forEach(function (id) { giveSpecial(id, Number(cfg.adminPct) || 0, "Admin", false); });
+      adminList().forEach(function (a) { giveSpecial(a.id, a.pct, "Admin", false); });
     }
     var special = rows.reduce(function (a, r) { return a + r.special; }, 0);
     var pool = Math.max(0, sales - special);
@@ -524,7 +541,8 @@
     Array.prototype.forEach.call($("rankPctGrid").querySelectorAll("input"), function (el, i) { setVal(el, cfg.rankPct[i]); });
     setVal($("payRate"), pay && pay.rate ? pay.rate : "");
     setVal($("cfgMin"), cfg.minAtt);
-    setVal($("cfgAdmin"), cfg.adminPct);
+    $("ownerPct").hidden = !isOwner;
+    if (isOwner) Array.prototype.forEach.call($("adminPctGrid").querySelectorAll("input"), function (el, i) { setVal(el, adminPctOf(i)); });
     $("adminFixed").textContent = ADMIN_NAMES.join(", ") + ". To change the admins, the names are set in the page code.";
   }
 
@@ -543,6 +561,9 @@
     renderPayTables(w);
   }
 
+  $("adminPctGrid").innerHTML = ADMIN_NAMES.map(function (n, i) {
+    return '<label class="sel">' + esc(n) + ' (%)<input type="number" min="0" step="any" data-adminpct="' + i + '"></label>';
+  }).join("");
   $("rankPctGrid").innerHTML = defaultCfg().rankPct.map(function (v, i) {
     return '<label class="sel">Rank ' + (i + 1) + ' (%)<input type="number" min="0" step="any" data-rankpct="' + i + '"></label>';
   }).join("");
@@ -580,13 +601,26 @@
       if (!w) return;
       payOf(w, true).topAuto = t.checked;
     } else if (t.id === "cfgMin") { cfg.minAtt = n;
-    } else if (t.id === "cfgAdmin") { cfg.adminPct = n;
+    } else if (t.hasAttribute("data-adminpct")) {
+      if (!isOwner) return;
+      var ai = Number(t.getAttribute("data-adminpct"));
+      if (!state.adminPct) state.adminPct = ADMIN_NAMES.map(function (nm, j) { return adminPctOf(j); });
+      state.adminPct[ai] = n;
     } else if (t.hasAttribute("data-rankpct")) { cfg.rankPct[Number(t.getAttribute("data-rankpct"))] = n;
     } else return;
     renderPayTables(w);
   });
   $("payroll").addEventListener("change", function (e) {
-    if (canEdit && e.target.closest("#payTop, #paySettings, #payTypes")) save();
+    if (!canEdit) return;
+    var t = e.target;
+    if (!t.closest("#payTop, #paySettings, #payTypes")) return;
+    logControl(t);
+    if (t.hasAttribute("data-adminpct")) { saveAdminPct(); return; }
+    save();
+  });
+  $("payroll").addEventListener("focusin", function (e) {
+    var k = ctlKey(e.target);
+    if (k) focusVals[k] = e.target.type === "checkbox" ? String(e.target.checked) : e.target.value;
   });
 
   $("payCsv").addEventListener("click", function () {
@@ -639,7 +673,22 @@
 
 
   /* ---------- Combat power ranking ---------- */
-  function weekAttPct(p, w) { return pct(p, state.bosses.filter(function (b) { return weekOf(b.date) === w; })); }
+  /* The overall attendance % counts El Sera and Kransia only. Rift and Conquest are not part of it. */
+  var COUNTED_TYPES = ["El Sera", "Kransia"];
+  function typeBosses(w, t) { return state.bosses.filter(function (b) { return b.type === t && weekOf(b.date) === w; }); }
+  function weekAttPct(p, w) {
+    return pct(p, state.bosses.filter(function (b) { return COUNTED_TYPES.indexOf(b.type) !== -1 && weekOf(b.date) === w; }));
+  }
+  function typeAttCell(p, w, t, yn) {
+    var bs = typeBosses(w, t);
+    if (!bs.length) return '<td>–</td>';
+    if (yn) {
+      var el = attended(p, bs) * 100 >= (Number(state.payrollCfg.minAtt) || 0) * bs.length;
+      return '<td>' + (el ? '<span class="yes">Y</span>' : '<span class="no">N</span>') + '</td>';
+    }
+    var v = pct(p, bs);
+    return '<td class="pct ' + cls(v) + '">' + v.toFixed(1) + '%</td>';
+  }
   function rankedList(w) {
     var rec = state.power && state.power[w];
     if (!rec || !rec.list) return [];
@@ -812,15 +861,73 @@
     if (!list.length) { out.innerHTML = '<p class="hint" style="margin-top:12px">No combat power ranking is saved for ' + esc(weekLabel(w)) + ' yet.</p>'; return; }
     var lk = rankLocked(w), rec = state.power[w], when = rec && rec.ts ? new Date(rec.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
     out.innerHTML = '<h3 style="margin:14px 0 6px;font-size:1.05rem">' + esc(weekLabel(w)) + '<span class="hint" style="margin-left:8px">' + list.length + ' players' + (when ? ' · saved ' + esc(when) : '') + (lk ? ' · locked' : '') + '</span></h3>' +
-      '<div class="wrap"><table><thead><tr><th>Rank</th><th class="first">Player (IGN)</th><th class="money">Combat power</th><th>Attendance this week</th><th>Payroll</th></tr></thead><tbody>' +
+      '<div class="wrap"><table><thead><tr><th>#</th><th class="first">Player (IGN)</th><th class="money">Combat power</th><th>El Sera attendance</th><th>Kransia attendance</th><th>Rift attendance (Y/N)</th><th>Conquest attendance (Y/N)</th></tr></thead><tbody>' +
       list.map(function (x, i) {
-        return '<tr><td>' + (i + 1) + '</td><td class="first"><strong>' + esc(x.p.name) + '</strong></td><td class="money">' + x.cp.toLocaleString("en-US") + '</td>' +
-          '<td class="pct ' + cls(x.att) + '">' + x.att.toFixed(1) + '%</td><td>' + (i < 10 ? "Top " + (i + 1) : "–") + '</td></tr>';
+        return '<tr' + (i === 10 ? ' class="cutoff"' : '') + '><td>' + (i + 1) + '</td><td class="first"><strong>' + esc(x.p.name) + '</strong></td><td class="money">' + x.cp.toLocaleString("en-US") + '</td>' +
+          typeAttCell(x.p, w, "El Sera", false) + typeAttCell(x.p, w, "Kransia", false) + typeAttCell(x.p, w, "Rift", true) + typeAttCell(x.p, w, "Conquest", true) + '</tr>';
       }).join("") + '</tbody></table></div>' +
+      '<p class="hint">The top 10 (above the line) fill the Top 1 to Top 10 payroll slots. Y means the player met the minimum attendance for that boss type this week. Ties are broken by El Sera and Kransia attendance only.</p>' +
       (canEdit ? '<div class="mActions">' + (lk ? '' : '<button class="ghost" id="cpEdit" type="button">Edit this ranking</button><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button>') + '<button class="ghost" id="cpLock" type="button">' + (lk ? 'Unlock ranking' : 'Lock ranking') + '</button></div>' : "") + (lk && canEdit ? '<p class="hint">This ranking is locked. Click Unlock ranking to edit, replace or delete it.</p>' : "");
   }
 
   function renderAll() { renderCp(); renderPayroll(); }
+
+  /* ---------- changelog (only the owner can read it) and the owner-only admin percentages ---------- */
+  var focusVals = {};
+  function logc(area, text) { if (CLOUD && cloud && cloud.ready && canEdit && curUser) BM.log(cloud, curUser, area, text, "payroll"); }
+  function playerName(id) { var pl = state.players.filter(function (x) { return x.id === id; })[0]; return pl ? pl.name : "none"; }
+  function ctlKey(t) {
+    if (!t || !t.hasAttribute) return null;
+    if (t.id === "payRate") return "rate";
+    if (t.id === "payAutoTop") return "auto";
+    if (t.id === "cfgMin") return "min";
+    if (t.hasAttribute("data-sales")) return "s" + t.getAttribute("data-sales");
+    if (t.hasAttribute("data-rank")) return "r" + t.getAttribute("data-ti") + "_" + t.getAttribute("data-rank");
+    if (t.hasAttribute("data-rankpct")) return "p" + t.getAttribute("data-rankpct");
+    if (t.hasAttribute("data-adminpct")) return "a" + t.getAttribute("data-adminpct");
+    return null;
+  }
+  function logControl(t) {
+    var k = ctlKey(t);
+    if (!k) return;
+    var w = payWeekKey(), wl = w ? weekLabel(w) : "";
+    var old = focusVals[k]; delete focusVals[k];
+    var nw = t.type === "checkbox" ? String(t.checked) : t.value;
+    if (old === nw) return;
+    if (k === "auto") return logc("Payroll", "Top 10 source (" + wl + "): " + (t.checked ? "combat power ranking" : "picked by hand"));
+    if (k === "rate") return logc("Payroll", "USD rate (" + wl + "): " + (old || "empty") + " → " + (nw || "empty"));
+    if (k === "min") return logc("Settings", "Minimum attendance: " + old + "% → " + nw + "%");
+    if (k.charAt(0) === "s") {
+      var tn = TYPES[Number(t.getAttribute("data-sales"))];
+      return logc("Payroll", tn + (typeCfg(tn).unit === "RD" ? " Red Diamonds (" : " sales (") + wl + "): " + (old || "0") + " → " + (nw || "0"));
+    }
+    if (k.charAt(0) === "r") return logc("Payroll", TYPES[Number(t.getAttribute("data-ti"))] + " Top " + (Number(t.getAttribute("data-rank")) + 1) + " (" + wl + "): " + playerName(old) + " → " + playerName(nw));
+    if (k.charAt(0) === "p") return logc("Settings", "Top " + (Number(t.getAttribute("data-rankpct")) + 1) + " dividend: " + old + "% → " + nw + "%");
+    if (k.charAt(0) === "a") return logc("Settings", "Admin dividend for " + ADMIN_NAMES[Number(t.getAttribute("data-adminpct"))] + ": " + old + "% → " + nw + "%");
+  }
+  function cpDiff(oldL, newL) {
+    var om = {}, nm = {}, out = [], f = function (n) { return Number(n).toLocaleString("en-US"); };
+    oldL.forEach(function (x) { om[x.p] = x.cp; });
+    newL.forEach(function (x) { nm[x.p] = x.cp; });
+    newL.forEach(function (x) {
+      if (!(x.p in om)) out.push("added " + playerName(x.p) + " " + f(x.cp));
+      else if (om[x.p] !== x.cp) out.push(playerName(x.p) + " " + f(om[x.p]) + " → " + f(x.cp));
+    });
+    oldL.forEach(function (x) { if (!(x.p in nm)) out.push("removed " + playerName(x.p)); });
+    return out;
+  }
+  function saveAdminPct() {
+    if (!CLOUD || !cloud || !cloud.ready || !isOwner || !state.adminPct) return;
+    var fs = cloud.fs;
+    fs.setDoc(fs.doc(cloud.db, "settings", "admin"), { pct: state.adminPct.map(Number) }).catch(function (err) {
+      showMsg("Could not save the admin percentages (" + ((err && err.code) || "error") + "). Check that the database rules are updated.");
+    });
+  }
+  function onSettings(snap) {
+    var d = snap.exists() ? snap.data() : null;
+    state.adminPct = d && Array.isArray(d.pct) ? d.pct : null;
+    renderAll();
+  }
 
   /* ---------- events ---------- */
   $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
@@ -848,6 +955,7 @@
         if (cp.editing === wl) clearCp();
         rl.locked = true;
       }
+      logc("Combat power", (rl.locked ? "Locked" : "Unlocked") + " combat power ranking (" + weekLabel(wl) + ")");
       save(); renderAll();
       return;
     }
@@ -855,6 +963,7 @@
       var w0 = payWeekKey();
       if (w0 && rankLocked(w0)) { setCpStatus("This week's ranking is locked. Click Unlock ranking first."); return; }
       if (w0 && window.confirm("Delete the saved combat power ranking for " + weekLabel(w0) + "?")) {
+        logc("Combat power", "Deleted combat power ranking (" + weekLabel(w0) + ")");
         delete state.power[w0];
         if (cp.editing === w0) clearCp();
         save(); renderAll();
@@ -884,9 +993,13 @@
       var list = cp.rows.filter(function (r) { return r.pid && r.cp >= 1000; }).map(function (r) { return { p: r.pid, cp: r.cp }; });
       if (!list.length) { setCpStatus("There is nothing to save yet. Choose a player for each row."); return; }
       var skipped = cp.rows.length - list.length;
-      var wasEditing = !!cp.editing;
+      var wasEditing = !!cp.editing, oldList = (state.power[w] && state.power[w].list) || [];
       if (!wasEditing && state.power[w] && !window.confirm("This week already has a saved ranking. Replace it?")) return;
       state.power[w] = { ts: Date.now(), list: list };
+      if (oldList.length) {
+        var diffs = cpDiff(oldList, list);
+        logc("Combat power", (wasEditing ? "Edited" : "Replaced") + " combat power ranking (" + weekLabel(w) + "): " + (diffs.length ? diffs.slice(0, 4).join("; ") + (diffs.length > 4 ? " and " + (diffs.length - 4) + " more changes" : "") : "no number changes"));
+      } else logc("Combat power", "Saved combat power ranking (" + weekLabel(w) + "): " + list.length + " players");
       save();
       clearCp();
       setCpStatus((wasEditing ? "Changes saved: " : "Saved ") + list.length + " players for " + weekLabel(w) + (skipped ? " (" + skipped + " rows without a player were skipped)." : "."));
@@ -939,7 +1052,7 @@
     if (!CLOUD) { bar.hidden = true; return; }
     bar.hidden = false;
     bar.innerHTML = curUser
-      ? '<span>' + (canEdit ? "Admin" : "Signed in (not an admin)") + ': ' + esc(curUser.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      ? '<span>' + (isOwner ? "Owner" : (canEdit ? "Admin" : "Signed in (not an admin)")) + ': ' + esc(curUser.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
       : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Admin sign in</button>';
   }
   $("authbar").addEventListener("click", function (e) {
@@ -968,6 +1081,7 @@
   function onAuth(user) {
     curUser = user;
     canEdit = !!user && BM.isAdmin(user.email);
+    isOwner = canEdit && BM.isOwner(user.email);
     updateAuthBar();
     showMsg(user && !canEdit ? "This Google account is not on the admin list, so the page stays read-only." : "");
     renderAll();
@@ -981,7 +1095,7 @@
   migrate();
   updateAuthBar();
   renderAll();
-  if (CLOUD) BM.connect({ onRoster: onRoster, onMarks: onMarks, onAuth: onAuth, onError: onError }).then(function (c) { cloud = c; });
+  if (CLOUD) BM.connect({ onRoster: onRoster, onMarks: onMarks, onSettings: onSettings, onAuth: onAuth, onError: onError }).then(function (c) { cloud = c; });
 })();
 </script>
 </body>

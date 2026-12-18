@@ -15,12 +15,17 @@
 };
   /* KEEP THIS LIST: every address here can edit both pages. Write them in lowercase. */
   BM.ADMIN_EMAILS = ["nfs.pdm13@gmail.com", "mrvgamingofficial@gmail.com"];
+  /* The owner sees the changelog and is the only one who can change the admin percentages (also enforced by the database rules). */
+  BM.OWNER_EMAIL = "nfs.pdm13@gmail.com";
   /* ===== END SETUP ===== */
 
   BM.TYPES = ["El Sera", "Kransia", "Conquest", "Rift"];
   BM.configured = function () {
     var c = BM.FIREBASE_CONFIG;
     return !!(c && c.apiKey && c.apiKey.indexOf("PASTE") === -1);
+  };
+  BM.isOwner = function (email) {
+    return !!email && String(BM.OWNER_EMAIL).toLowerCase() === String(email).toLowerCase();
   };
   BM.isAdmin = function (email) {
     return BM.ADMIN_EMAILS.some(function (e) { return String(e).toLowerCase() === String(email || "").toLowerCase(); });
@@ -125,6 +130,17 @@
     return rows;
   };
 
+  /* ---------- changelog: one small record per change, only the owner can read them ---------- */
+  BM.log = function (cloud, user, area, text, page) {
+    try {
+      if (!cloud || !cloud.ready || !user) return;
+      var fs = cloud.fs;
+      fs.addDoc(fs.collection(cloud.db, "changelog"), {
+        t: Date.now(), by: String(user.email || "").toLowerCase(), area: String(area), text: String(text).slice(0, 400), page: String(page || "")
+      }).catch(function () {});
+    } catch (e) {}
+  };
+
   /* ---------- Firebase connection (read and sign-in) ---------- */
   BM.connect = async function (h) {
     var cloud = { ready: false, user: null };
@@ -137,8 +153,9 @@
       cloud.authMod = authMod; cloud.auth = authMod.getAuth(cloud.app);
       cloud.fs = fs; cloud.db = fs.getFirestore(cloud.app);
       cloud.ready = true;
-      fs.onSnapshot(fs.doc(cloud.db, "roster", "main"), h.onRoster, h.onError);
-      fs.onSnapshot(fs.collection(cloud.db, "marks"), h.onMarks, h.onError);
+      if (h.onRoster) fs.onSnapshot(fs.doc(cloud.db, "roster", "main"), h.onRoster, h.onError);
+      if (h.onMarks) fs.onSnapshot(fs.collection(cloud.db, "marks"), h.onMarks, h.onError);
+      if (h.onSettings) fs.onSnapshot(fs.doc(cloud.db, "settings", "admin"), h.onSettings, function () {});
       authMod.onAuthStateChanged(cloud.auth, function (u) { cloud.user = u; h.onAuth(u); });
     } catch (err) {
       h.onError(err);

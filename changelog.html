@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog</title>
+<style>
+  :root {
+    --bg: #eceff1; --surface: #ffffff; --ink: #1b2a30; --muted: #5d7077; --line: #cdd6da;
+    --accent: #0f6b7a; --good: #2e7d4f; --mid: #b7791f; --low: #b3392f; --head: #dfe7ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1a1e; --surface: #162a30; --ink: #e6f0f2; --muted: #93aab0; --line: #2a434b;
+      --accent: #4fc3d4; --good: #5cc98a; --mid: #e3b04b; --low: #ef7d72; --head: #1d363e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Georgia, "Times New Roman", serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
+  .controls > div { flex: 1 1 260px; display: grid; gap: 6px; align-content: start; }
+  label { font-size: .85rem; color: var(--muted); }
+  input[type=text], input[type=date], input[type=number], textarea, select {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; width: 100%;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff; white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { button { color: #06181c; } }
+  button.ghost { background: transparent; color: var(--accent); }
+  button.small { padding: 2px 7px; font-size: .78rem; }
+  input:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar select, .toolbar input[type=text] { width: auto; }
+  .toolbar .grow { flex: 1 1 160px; }
+  .stats { color: var(--muted); font-size: .9rem; margin: 6px 0 10px; }
+  .wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+  th { background: var(--head); font-weight: normal; vertical-align: bottom; }
+  th.first, td.first { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; border-right: 1px solid var(--line); min-width: 140px; }
+  th.first { background: var(--head); z-index: 2; }
+  tfoot td.first { background: var(--head); }
+  .nm { display: block; font-weight: 600; max-width: 120px; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 4px; }
+  .dt { display: block; font-size: .78rem; color: var(--muted); }
+  td input[type=checkbox] { width: 22px; height: 22px; cursor: pointer; accent-color: var(--accent); }
+  .pct { font-weight: 700; }
+  .good { color: var(--good); } .mid { color: var(--mid); } .low { color: var(--low); }
+  tfoot td { background: var(--head); font-size: .9rem; }
+  .typeblock { margin-bottom: 24px; }
+  .typeblock h2 { font-size: 1.25rem; margin: 0 0 6px; }
+  .typeblock h2 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto; z-index: 50; }
+  .modal[hidden] { display: none; }
+  .modalbox { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: 100%; max-width: 640px; }
+  .modalbox h2 { margin: 0 0 2px; font-size: 1.3rem; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); margin: 10px 0; }
+  .drop.over { border-color: var(--accent); color: var(--ink); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .thumb { position: relative; }
+  .thumb img { height: 90px; display: block; border-radius: 6px; border: 1px solid var(--line); }
+  .thumb button { position: absolute; top: 3px; right: 3px; padding: 0 6px; line-height: 1.5; background: var(--surface); }
+  .shotfig { margin: 0 0 18px; }
+  .shotfig figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .9rem; }
+  .shotfig img { display: block; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+  #preview { max-width: 100%; max-height: 220px; display: block; margin: 8px auto; border-radius: 6px; border: 1px solid var(--line); }
+  .mrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .mrow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: .85rem; }
+  .group h3 { font-size: 1rem; margin: 14px 0 4px; }
+  .mActions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .authbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -8px 0 14px; font-size: .9rem; color: var(--muted); }
+  .authbar[hidden] { display: none; }
+  .yes { color: var(--good); font-weight: 700; font-size: 1.15rem; }
+  .no { color: var(--muted); }
+  body.readonly .adminonly { display: none !important; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .rankgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .rankgrid label.sel { display: grid; gap: 2px; }
+  td.money, th.money { text-align: right; font-variant-numeric: tabular-nums; }
+  #payroll h2 { margin: 0 0 4px; font-size: 1.25rem; }
+  .paytype { margin: 20px 0; }
+  .paytype h3 { font-size: 1.1rem; margin: 0 0 6px; }
+  .paytype h3 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .tg { margin-right: 8px; padding: 0 9px; min-width: 30px; }
+  h2 .tg, h3 .tg { font-size: .9rem; vertical-align: middle; }
+  .filterbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; padding: 10px 12px; margin: 8px 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .fld { display: grid; gap: 3px; }
+  .fld label { font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .fld select, .fld input { width: auto; min-width: 0; padding: 6px 9px; }
+  .fld.grow { flex: 1 1 170px; }
+  .fld.grow input { width: 100%; }
+  .chk { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding-bottom: 7px; color: var(--ink); }
+  .fsp { flex: 1 1 0; }
+  .actionbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+  .agroup { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .agroup button { padding: 6px 11px; }
+  .chip { display: inline-block; padding: 4px 12px; margin: 0 6px 6px 0; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); }
+  .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  @media (prefers-color-scheme: dark) { .chip.on { color: #06181c; } }
+  td.left, th.left { text-align: left; }
+  td.txt { white-space: normal; min-width: 260px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Changelog</h1>
+  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button> <button class="ghost" id="payLink" type="button">Payroll and combat power</button></p>
+  <div class="authbar" id="authbar" hidden></div>
+  <p class="hint" id="cloudMsg" role="status" hidden></p>
+  <div class="panel" id="gate" hidden>This page is only for the owner. Sign in with the owner's Google account to see the changelog.</div>
+  <div id="logBody" hidden>
+    <div class="filterbar">
+      <div class="fld grow"><label for="q">Search</label><input id="q" type="text" placeholder="Search the changes" aria-label="Search the changes"></div>
+      <div class="fld"><label for="adminSel">Admin</label><select id="adminSel"></select></div>
+      <span class="fsp"></span>
+      <button class="ghost small" id="csvBtn" type="button">Export CSV</button>
+      <button class="ghost small" id="pruneBtn" type="button">Delete entries older than 90 days</button>
+    </div>
+    <div id="chips"></div>
+    <p class="stats" id="count" role="status"></p>
+    <div id="logTable"></div>
+    <p><button class="ghost" id="moreBtn" type="button" hidden>Load 500 more</button></p>
+  </div>
+</main>
+<script src="shared.js"></script>
+<script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder. Upload shared.js to GitHub next to this file, then reload.</p>'); }</script>
+<script>
+(function () {
+  var CLOUD = BM.configured();
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = BM.esc;
+  var AREAS = ["Attendance", "Payroll", "Combat power", "Settings", "Screenshots", "System"];
+  var cloud = null, curUser = null, owner = false, unsub = null, rows = [], limitN = 500, area = "all";
+
+  function showMsg(t) { $("cloudMsg").textContent = t || ""; $("cloudMsg").hidden = !t; }
+  function when(t) {
+    var d = new Date(t), o = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+    if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+    return d.toLocaleString([], o);
+  }
+  function shown() {
+    var q = $("q").value.trim().toLowerCase(), who = $("adminSel").value;
+    return rows.filter(function (r) {
+      if (area !== "all" && r.area !== area) return false;
+      if (who && r.by !== who) return false;
+      if (q && (String(r.text) + " " + r.by + " " + r.area).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+  function render() {
+    $("chips").innerHTML = ["all"].concat(AREAS).map(function (a) {
+      return '<button type="button" class="chip' + (a === area ? " on" : "") + '" data-area="' + a + '">' + (a === "all" ? "All" : a) + '</button>';
+    }).join("");
+    var who = $("adminSel").value, emails = {};
+    rows.forEach(function (r) { emails[r.by] = true; });
+    $("adminSel").innerHTML = '<option value="">All admins</option>' + Object.keys(emails).sort().map(function (e) { return '<option value="' + esc(e) + '">' + esc(e) + '</option>'; }).join("");
+    $("adminSel").value = who;
+    var list = shown();
+    $("count").textContent = rows.length ? "Showing " + list.length + " of the latest " + rows.length + " entries." : "No changes have been recorded yet.";
+    $("moreBtn").hidden = rows.length < limitN;
+    $("logTable").innerHTML = list.length ? '<div class="wrap"><table><thead><tr><th class="left">When</th><th class="left">Admin</th><th class="left">Area</th><th class="left">Change</th></tr></thead><tbody>' +
+      list.map(function (r) {
+        return '<tr><td class="left">' + esc(when(r.t)) + '</td><td class="left">' + esc(r.by) + '</td><td class="left">' + esc(r.area) + '</td><td class="left txt">' + esc(r.text) + '</td></tr>';
+      }).join("") + '</tbody></table></div>' : "";
+  }
+  function subscribe() {
+    if (unsub) { unsub(); unsub = null; }
+    if (!owner || !cloud || !cloud.ready) return;
+    var fs = cloud.fs;
+    unsub = fs.onSnapshot(fs.query(fs.collection(cloud.db, "changelog"), fs.orderBy("t", "desc"), fs.limit(limitN)), function (snap) {
+      rows = []; snap.forEach(function (d) { var x = d.data(); x.id = d.id; rows.push(x); });
+      showMsg(""); render();
+    }, function (err) {
+      showMsg("Could not read the changelog (" + ((err && err.code) || "error") + "). Check that the database rules are updated.");
+    });
+  }
+  function updateAuth() {
+    var bar = $("authbar");
+    if (!CLOUD) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = curUser
+      ? '<span>' + (owner ? "Owner" : "Signed in") + ': ' + esc(curUser.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      : '<span>Not signed in</span> <button class="ghost small" id="signInBtn" type="button">Sign in</button>';
+    $("gate").hidden = owner;
+    $("logBody").hidden = !owner;
+  }
+  $("authbar").addEventListener("click", function (e) {
+    if (!cloud || !cloud.ready) { showMsg("Still connecting. Try again in a moment."); return; }
+    if (e.target.id === "signInBtn") BM.signIn(cloud, function (err) { showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + "."); });
+    if (e.target.id === "signOutBtn") BM.signOut(cloud);
+  });
+  $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
+  $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
+  $("chips").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-area]");
+    if (b) { area = b.getAttribute("data-area"); render(); }
+  });
+  $("q").addEventListener("input", render);
+  $("adminSel").addEventListener("change", render);
+  $("moreBtn").addEventListener("click", function () { limitN += 500; subscribe(); });
+  $("csvBtn").addEventListener("click", function () {
+    var q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+    var out = [["When", "Admin", "Area", "Page", "Change"].map(q).join(",")];
+    shown().forEach(function (r) { out.push([new Date(r.t).toISOString(), r.by, r.area, r.page || "", r.text].map(q).join(",")); });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([out.join("\r\n")], { type: "text/csv" }));
+    a.download = "changelog.csv"; document.body.appendChild(a); a.click(); a.remove();
+  });
+  $("pruneBtn").addEventListener("click", async function () {
+    if (!owner || !cloud || !cloud.ready) return;
+    if (!window.confirm("Delete all changelog entries older than 90 days? This cannot be undone.")) return;
+    var fs = cloud.fs, cutoff = Date.now() - 90 * 86400000, total = 0;
+    try {
+      for (var i = 0; i < 20; i++) {
+        var snap = await fs.getDocs(fs.query(fs.collection(cloud.db, "changelog"), fs.where("t", "<", cutoff), fs.limit(400)));
+        if (snap.empty) break;
+        var batch = fs.writeBatch(cloud.db);
+        snap.forEach(function (d) { batch.delete(d.ref); });
+        await batch.commit(); total += snap.size;
+      }
+      showMsg("Deleted " + total + " old entries.");
+    } catch (err) { showMsg("Could not delete old entries (" + ((err && err.code) || "error") + ")."); }
+  });
+
+  function onAuth(user) {
+    curUser = user;
+    owner = !!user && BM.isAdmin(user.email) && BM.isOwner(user.email);
+    updateAuth(); subscribe();
+  }
+  updateAuth();
+  if (!CLOUD) showMsg("The online setup is missing, so the changelog cannot load.");
+  else BM.connect({ onAuth: onAuth, onError: function () { showMsg("Could not connect to the online database."); } }).then(function (c) { cloud = c; subscribe(); });
+})();
+</script>
+</body>
+</html>
