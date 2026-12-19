@@ -94,6 +94,7 @@
   tr.paid td { opacity: .65; }
   .qrbtn { margin-left: 8px; padding: 1px 9px; font-size: .78rem; }
   .qrbtn.has { border-color: var(--accent); color: var(--accent); }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -185,10 +186,10 @@
       <button class="ghost small" id="qrPick" type="button">choose a file</button>
       <input id="qrFile" type="file" accept="image/*" hidden>
     </div>
-    <img id="qrPreview" alt="New QR preview" hidden style="display:block;max-width:100%;max-height:30vh;margin:8px auto;background:#fff">
     <div class="mActions">
       <button class="ghost" id="qrDownload" type="button" hidden>Download</button>
       <button class="ghost" id="qrDelete" type="button" hidden>Delete QR</button>
+      <button class="ghost" id="qrCancel" type="button" hidden>Cancel new QR</button>
       <button id="qrSave" type="button" hidden>Save QR</button>
       <button class="ghost" id="qrClose" type="button">Close</button>
     </div>
@@ -1041,7 +1042,13 @@
   function clearQrPending() {
     if (qr.url) URL.revokeObjectURL(qr.url);
     qr.file = null; qr.url = null;
-    $("qrPreview").hidden = true; $("qrSave").hidden = true; $("qrSave").disabled = false;
+    $("qrSave").hidden = true; $("qrCancel").hidden = true; $("qrSave").disabled = false;
+  }
+  function restoreSaved() {
+    var d = qr.pid && qr.cache[qr.pid];
+    if (d) { showQr(d); return; }
+    $("qrImg").hidden = true; $("qrDownload").hidden = true; $("qrDelete").hidden = true;
+    $("qrStatus").textContent = state.qrFlags[qr.pid] ? "" : "No QR is saved for this member yet. Add one below.";
   }
   function showQr(data) {
     $("qrImg").src = data; $("qrImg").hidden = false; $("qrStatus").textContent = "";
@@ -1077,8 +1084,11 @@
     if (!file || !/^image\//.test(file.type)) { $("qrStatus").textContent = "Please choose an image file."; return; }
     if (qr.url) URL.revokeObjectURL(qr.url);
     qr.file = file; qr.url = URL.createObjectURL(file);
-    $("qrPreview").src = qr.url; $("qrPreview").hidden = false; $("qrSave").hidden = false;
-    $("qrStatus").textContent = state.qrFlags[qr.pid] ? "Ready. Saving will replace the QR above." : "Ready. Click Save QR.";
+    /* one image area only: it shows the new QR until it is saved or cancelled */
+    $("qrImg").src = qr.url; $("qrImg").hidden = false;
+    $("qrDownload").hidden = true; $("qrDelete").hidden = true;
+    $("qrSave").hidden = false; $("qrCancel").hidden = false;
+    $("qrStatus").textContent = "This is the new QR and it is not saved yet. Click Save QR to keep it" + (state.qrFlags[qr.pid] ? " (it will replace the old one)." : ".");
   }
   $("payroll").addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("button[data-qr]");
@@ -1115,6 +1125,7 @@
         : "The QR could not be saved. " + ((err && err.message) || "");
     }
   });
+  $("qrCancel").addEventListener("click", function () { clearQrPending(); restoreSaved(); });
   $("qrDelete").addEventListener("click", async function () {
     var pl = qrPlayer();
     if (!pl || !canEdit || !window.confirm("Delete the saved payroll QR for " + pl.name + "?")) return;
