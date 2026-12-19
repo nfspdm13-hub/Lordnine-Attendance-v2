@@ -92,6 +92,8 @@
   .flagerr { color: var(--low); }
   tr.cutoff td { border-top: 2px solid var(--accent); }
   tr.paid td { opacity: .65; }
+  .qrbtn { margin-left: 8px; padding: 1px 9px; font-size: .78rem; }
+  .qrbtn.has { border-color: var(--accent); color: var(--accent); }
 </style>
 </head>
 <body>
@@ -173,6 +175,25 @@
   </section>
   <p class="stats" id="saveNote"></p>
 </main>
+<div class="modal" id="qrModal" hidden role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+  <div class="modalbox">
+    <h2 id="qrTitle">Payroll QR</h2>
+    <p class="stats" id="qrStatus" aria-live="polite"></p>
+    <img id="qrImg" alt="Payroll QR code" hidden style="display:block;max-width:100%;max-height:50vh;margin:8px auto;background:#fff">
+    <div class="drop" id="qrDrop" tabindex="0">
+      Paste a QR image (Ctrl+V), drop it here, or
+      <button class="ghost small" id="qrPick" type="button">choose a file</button>
+      <input id="qrFile" type="file" accept="image/*" hidden>
+    </div>
+    <img id="qrPreview" alt="New QR preview" hidden style="display:block;max-width:100%;max-height:30vh;margin:8px auto;background:#fff">
+    <div class="mActions">
+      <button class="ghost" id="qrDownload" type="button" hidden>Download</button>
+      <button class="ghost" id="qrDelete" type="button" hidden>Delete QR</button>
+      <button id="qrSave" type="button" hidden>Save QR</button>
+      <button class="ghost" id="qrClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
 <script src="shared.js"></script>
 <script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder. Upload shared.js to GitHub next to this file, then reload.</p>'); }</script>
 <script>
@@ -180,7 +201,7 @@
   var TYPES = BM.TYPES;
   var CLOUD = BM.configured();
   var UIKEY = "bossAttendance.payui.v1";
-  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, adminPct: null, payMode: "DEF", collapsed: {}, groupTypes: null };
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, qrFlags: {}, adminPct: null, payMode: "DEF", collapsed: {}, groupTypes: null };
   var canEdit = false, isOwner = false, loaded = false, curUser = null, cloud = null, lastSent = null;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return BM.esc(s); }
@@ -211,6 +232,7 @@
     });
     if (!state.payroll || typeof state.payroll !== "object") state.payroll = {};
     if (!state.power || typeof state.power !== "object") state.power = {};
+    if (!state.qrFlags || typeof state.qrFlags !== "object") state.qrFlags = {};
     var dc = defaultCfg();
     if (!state.payrollCfg || typeof state.payrollCfg !== "object") state.payrollCfg = dc;
     else Object.keys(dc).forEach(function (k) { if (state.payrollCfg[k] === undefined) state.payrollCfg[k] = dc[k]; });
@@ -221,12 +243,12 @@
   /* only the payroll, its settings and the combat power are written from this page */
   function syncPayroll() {
     if (!CLOUD || !cloud || !cloud.ready || !canEdit || !loaded) return;
-    var data = { payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power };
+    var data = { payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power, qrFlags: state.qrFlags };
     var c = BM.canon(data);
     if (c === lastSent) return;
     lastSent = c;
     var fs = cloud.fs;
-    fs.setDoc(fs.doc(cloud.db, "roster", "main"), data, { mergeFields: ["payroll", "payrollCfg", "power"] }).then(function () { showMsg(""); }).catch(function (err) {
+    fs.setDoc(fs.doc(cloud.db, "roster", "main"), data, { mergeFields: ["payroll", "payrollCfg", "power", "qrFlags"] }).then(function () { showMsg(""); }).catch(function (err) {
       lastSent = null;
       var code = (err && err.code) ? String(err.code).replace("firestore/", "") : "unknown error";
       showMsg("Could not save to the online database (" + code + (curUser ? ", signed in as " + (curUser.email || "unknown") : ", not signed in") + "). " +
@@ -497,7 +519,8 @@
             return v ? fmtMoney(v, e.cur) : "–";
           });
           grand[e.cur] += gtot; used[e.cur] = true;
-          return '<tr' + (paidOn(w, pkey, e.p.id) ? ' class="paid"' : '') + '><td class="first"><strong>' + esc(e.name) + '</strong></td><td>' + e.cur + '</td>' +
+          return '<tr' + (paidOn(w, pkey, e.p.id) ? ' class="paid"' : '') + '><td class="first"><strong>' + esc(e.name) + '</strong>' +
+            (canEdit ? '<button class="ghost small qrbtn' + (state.qrFlags[e.p.id] ? ' has' : '') + '" type="button" data-qr="' + esc(e.p.id) + '">View QR</button>' : '') + '</td><td>' + e.cur + '</td>' +
             cells.map(function (c) { return '<td class="money">' + c + '</td>'; }).join("") +
             (hasPhp ? '<td class="money"><strong>' + fmtMoney(gtot, e.cur) + '</strong></td>' : '') +
             '<td>' + paidBox(w, pkey, g.title, e.p) + '</td></tr>';
@@ -991,6 +1014,128 @@
     renderAll();
   }
 
+  /* ---------- payroll QR images (stored in their own admin-only collection) ---------- */
+  var qr = { pid: null, file: null, url: null, cache: {} };
+  function qrPlayer() { return state.players.filter(function (x) { return x.id === qr.pid; })[0]; }
+  function compressQr(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var W = img.naturalWidth, H = img.naturalHeight, scale = Math.min(1, 1000 / Math.max(W, H)), out = "";
+        for (var i = 0; i < 8; i++) {
+          var w = Math.max(1, Math.round(W * scale)), h = Math.max(1, Math.round(H * scale));
+          var c = document.createElement("canvas"); c.width = w; c.height = h;
+          var cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+          out = c.toDataURL("image/png");
+          if (out.length > 600000) out = c.toDataURL("image/jpeg", 0.9);
+          if (out.length <= 700000) break;
+          scale *= 0.8;
+        }
+        URL.revokeObjectURL(url);
+        if (out.length > 900000) reject(new Error("The image is too large even after shrinking.")); else resolve(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("That image could not be opened.")); };
+      img.src = url;
+    });
+  }
+  function clearQrPending() {
+    if (qr.url) URL.revokeObjectURL(qr.url);
+    qr.file = null; qr.url = null;
+    $("qrPreview").hidden = true; $("qrSave").hidden = true; $("qrSave").disabled = false;
+  }
+  function showQr(data) {
+    $("qrImg").src = data; $("qrImg").hidden = false; $("qrStatus").textContent = "";
+    $("qrDownload").hidden = false; $("qrDelete").hidden = !canEdit;
+  }
+  async function openQr(pid) {
+    var pl = state.players.filter(function (x) { return x.id === pid; })[0];
+    if (!pl || !canEdit) return;
+    qr.pid = pid; clearQrPending();
+    $("qrTitle").textContent = "Payroll QR: " + pl.name;
+    $("qrImg").hidden = true; $("qrDownload").hidden = true; $("qrDelete").hidden = true;
+    $("qrStatus").textContent = state.qrFlags[pid] ? "Loading…" : "No QR is saved for this member yet. Add one below.";
+    $("qrModal").hidden = false;
+    if (!state.qrFlags[pid]) return;
+    try {
+      var data = qr.cache[pid];
+      if (!data) {
+        var fs = cloud.fs, snap = await fs.getDoc(fs.doc(cloud.db, "qr", pid));
+        if (!snap.exists()) throw new Error("not found");
+        data = snap.data().img; qr.cache[pid] = data;
+      }
+      if (qr.pid !== pid) return;
+      showQr(data);
+    } catch (err) {
+      if (qr.pid !== pid) return;
+      $("qrStatus").textContent = (err && err.code === "permission-denied")
+        ? "The database rules do not let you read the QR images yet. Ask the owner to publish the updated rules."
+        : "The saved QR could not be loaded. You can add it again below.";
+    }
+  }
+  function closeQr() { $("qrModal").hidden = true; qr.pid = null; clearQrPending(); }
+  function qrChoose(file) {
+    if (!file || !/^image\//.test(file.type)) { $("qrStatus").textContent = "Please choose an image file."; return; }
+    if (qr.url) URL.revokeObjectURL(qr.url);
+    qr.file = file; qr.url = URL.createObjectURL(file);
+    $("qrPreview").src = qr.url; $("qrPreview").hidden = false; $("qrSave").hidden = false;
+    $("qrStatus").textContent = state.qrFlags[qr.pid] ? "Ready. Saving will replace the QR above." : "Ready. Click Save QR.";
+  }
+  $("payroll").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button[data-qr]");
+    if (b && canEdit) openQr(b.getAttribute("data-qr"));
+  });
+  $("qrClose").addEventListener("click", closeQr);
+  $("qrModal").addEventListener("click", function (e) { if (e.target === $("qrModal")) closeQr(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("qrModal").hidden) closeQr(); });
+  $("qrPick").addEventListener("click", function () { $("qrFile").click(); });
+  $("qrFile").addEventListener("change", function (e) { qrChoose(e.target.files[0]); e.target.value = ""; });
+  document.addEventListener("paste", function (e) {
+    if ($("qrModal").hidden) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) if (items[i].type.indexOf("image") === 0) { e.preventDefault(); qrChoose(items[i].getAsFile()); return; }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) { $("qrModal").addEventListener(ev, function (e) { e.preventDefault(); $("qrDrop").classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (ev) { $("qrModal").addEventListener(ev, function (e) { e.preventDefault(); $("qrDrop").classList.remove("over"); }); });
+  $("qrModal").addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) qrChoose(e.dataTransfer.files[0]); });
+  $("qrSave").addEventListener("click", async function () {
+    var pl = qrPlayer();
+    if (!qr.file || !pl || !canEdit || !cloud || !cloud.ready) return;
+    $("qrSave").disabled = true; $("qrStatus").textContent = "Saving…";
+    try {
+      var data = await compressQr(qr.file), fs = cloud.fs, had = !!state.qrFlags[pl.id];
+      await fs.setDoc(fs.doc(cloud.db, "qr", pl.id), { img: data, ts: Date.now(), by: String((curUser && curUser.email) || "") });
+      qr.cache[pl.id] = data; state.qrFlags[pl.id] = true; save();
+      logc("Payroll", (had ? "Replaced" : "Saved") + " the payroll QR for " + pl.name);
+      clearQrPending(); showQr(data); $("qrStatus").textContent = "Saved. Scan it once to check that it still works.";
+      renderPayTables(payWeekKey());
+    } catch (err) {
+      $("qrSave").disabled = false;
+      $("qrStatus").textContent = (err && err.code === "permission-denied")
+        ? "The database refused it. The updated rules (with the qr rule) are probably not published yet."
+        : "The QR could not be saved. " + ((err && err.message) || "");
+    }
+  });
+  $("qrDelete").addEventListener("click", async function () {
+    var pl = qrPlayer();
+    if (!pl || !canEdit || !window.confirm("Delete the saved payroll QR for " + pl.name + "?")) return;
+    try {
+      var fs = cloud.fs;
+      await fs.deleteDoc(fs.doc(cloud.db, "qr", pl.id));
+      delete qr.cache[pl.id]; delete state.qrFlags[pl.id]; save();
+      logc("Payroll", "Deleted the payroll QR for " + pl.name);
+      $("qrImg").hidden = true; $("qrDownload").hidden = true; $("qrDelete").hidden = true;
+      $("qrStatus").textContent = "The QR was deleted.";
+      renderPayTables(payWeekKey());
+    } catch (err) { $("qrStatus").textContent = "The QR could not be deleted. " + ((err && err.code) || ""); }
+  });
+  $("qrDownload").addEventListener("click", function () {
+    var pl = qrPlayer(), src = pl && qr.cache[pl.id];
+    if (!src) return;
+    var a = document.createElement("a");
+    a.href = src; a.download = "payroll-qr-" + pl.name.replace(/[^\w-]+/g, "_") + (src.indexOf("data:image/png") === 0 ? ".png" : ".jpg");
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
   /* ---------- events ---------- */
   $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
   $("cpSection").addEventListener("click", function (e) {
@@ -1082,7 +1227,7 @@
   });
   $("cpFile").addEventListener("change", function (e) { cpAddFiles(e.target.files); e.target.value = ""; });
   document.addEventListener("paste", function (e) {
-    if (!canEdit || isCollapsed("cp", false)) return;
+    if (!canEdit || isCollapsed("cp", false) || !$("qrModal").hidden) return;
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
@@ -1127,9 +1272,9 @@
     var d = snap.exists() ? snap.data() : {};
     state.players = d.players || []; state.bosses = d.bosses || [];
     state.weekStart = d.weekStart === undefined ? 1 : d.weekStart;
-    state.payroll = d.payroll || {}; state.payrollCfg = d.payrollCfg || null; state.power = d.power || {};
+    state.payroll = d.payroll || {}; state.payrollCfg = d.payrollCfg || null; state.power = d.power || {}; state.qrFlags = d.qrFlags || {};
     migrate();
-    lastSent = BM.canon({ payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power });
+    lastSent = BM.canon({ payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power, qrFlags: state.qrFlags });
     loaded = true;
     renderAll();
   }
