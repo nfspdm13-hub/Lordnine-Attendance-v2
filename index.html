@@ -111,6 +111,8 @@
   .adphone { display: none; width: 300px; max-width: 100%; margin: 0 auto; }
   .adphone img { display: block; width: 100%; height: auto; border-radius: 8px; }
   .adrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+  .adsale { margin: 8px 0 0; padding: 8px 12px; border: 1px dashed var(--accent); border-radius: 8px; background: var(--surface); }
+  @media (max-width: 700px) { .adsale { text-align: center; } }
   .adnote { color: var(--muted); font-size: .8rem; margin: 4px 0 0; }
   @media (max-width: 700px) { .adbanner { display: none; } .adphone { display: block; } .adrow { justify-content: center; } .adnote { text-align: center; } }
 </style>
@@ -125,6 +127,7 @@
   <aside class="ad" aria-label="ExitLag advertisement">
     <a class="adbanner" href="https://www.exitlag.com/refer/8130784" target="_blank" rel="sponsored nofollow noopener"><img src="exitlag-banner.png" width="970" height="90" alt="ExitLag: annual plan 50% off, see terms. Subscribe now."></a>
     <a class="adphone" href="https://www.exitlag.com/refer/8130784" target="_blank" rel="sponsored nofollow noopener"><img src="exitlag-banner-mobile.png" width="300" height="250" alt="ExitLag: annual plan 50% off, see terms. Subscribe now."></a>
+    <p class="adsale"><strong>2 ExitLag codes (1 year) available for sale!</strong><br>Send a DM for more information.</p>
     <div class="adrow"><span>Use coupon <strong>8130784</strong></span> <button class="ghost small" id="copyCoupon" type="button">Copy code</button></div>
     <p class="adnote">Affiliate link: I may earn a commission. See ExitLag terms.</p>
   </aside>
