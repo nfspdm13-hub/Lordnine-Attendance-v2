@@ -115,6 +115,12 @@
   @media (max-width: 700px) { .adsale { text-align: center; } }
   .adnote { color: var(--muted); font-size: .8rem; margin: 4px 0 0; }
   @media (max-width: 700px) { .adbanner { display: none; } .adphone { display: block; } .adrow { justify-content: center; } .adnote { text-align: center; } }
+  /* Background image: one dark theme so text stays readable over it */
+  :root { --bg: #0f1a1e; --surface: #162a30; --ink: #e6f0f2; --muted: #b4c8cd; --line: #2a434b;
+    --accent: #4fc3d4; --good: #5cc98a; --mid: #e3b04b; --low: #ef7d72; --head: #1d363e; color-scheme: dark; }
+  button { color: #06181c; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(rgba(8,16,20,.68), rgba(8,16,20,.68)), url("background.jpg") center / cover no-repeat; }
 </style>
 </head>
 <body>
