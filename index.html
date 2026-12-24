@@ -105,6 +105,16 @@
   .agroup { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
   .agroup button { padding: 6px 11px; }
   [hidden] { display: none !important; }
+  .ad { max-width: 970px; margin: 0 0 16px; }
+  .ad a { color: var(--accent); }
+  .adbanner img { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .adphone { display: none; width: 300px; max-width: 100%; margin: 0 auto; }
+  .adphone img { display: block; width: 100%; height: auto; border-radius: 8px; }
+  .adrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+  .adsale { margin: 8px 0 0; padding: 8px 12px; border: 1px dashed var(--accent); border-radius: 8px; background: var(--surface); }
+  @media (max-width: 700px) { .adsale { text-align: center; } }
+  .adnote { color: var(--muted); font-size: .8rem; margin: 4px 0 0; }
+  @media (max-width: 700px) { .adbanner { display: none; } .adphone { display: block; } .adrow { justify-content: center; } .adnote { text-align: center; } }
 </style>
 </head>
 <body>
@@ -114,6 +124,13 @@
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
 
+  <aside class="ad" aria-label="ExitLag advertisement">
+    <a class="adbanner" href="https://www.exitlag.com/refer/8130784" target="_blank" rel="sponsored nofollow noopener"><img src="exitlag-banner.png" width="970" height="90" alt="ExitLag: annual plan 50% off, see terms. Subscribe now."></a>
+    <a class="adphone" href="https://www.exitlag.com/refer/8130784" target="_blank" rel="sponsored nofollow noopener"><img src="exitlag-banner-mobile.png" width="300" height="250" alt="ExitLag: annual plan 50% off, see terms. Subscribe now."></a>
+    <p class="adsale"><strong>2 ExitLag codes (1 year) available for sale!</strong><br>Send a DM to <strong>aftermath8965</strong> on Discord for more information.</p>
+    <div class="adrow"><span>Use coupon <strong>8130784</strong></span> <button class="ghost small" id="copyCoupon" type="button">Copy code</button></div>
+    <p class="adnote">Affiliate link: I may earn a commission. See ExitLag terms.</p>
+  </aside>
   <details class="panel adminonly" id="addPanel"><summary>Add players or bosses</summary>
   <div class="controls" style="margin-top:8px">
     <div>
@@ -266,6 +283,14 @@
   </div>
 </div>
 
+<script>
+document.getElementById("copyCoupon").addEventListener("click", function () {
+  var btn = this;
+  function done(t) { btn.textContent = t; setTimeout(function () { btn.textContent = "Copy code"; }, 2000); }
+  if (!navigator.clipboard) { done("Copy: 8130784"); return; }
+  navigator.clipboard.writeText("8130784").then(function () { done("Copied"); }, function () { done("Copy: 8130784"); });
+});
+</script>
 <script src="shared.js"></script>
 <script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder. Upload shared.js to GitHub next to this file, then reload.</p>'); }</script>
 <script>
