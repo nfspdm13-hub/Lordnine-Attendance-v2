@@ -94,6 +94,12 @@
   tr.paid td { opacity: .65; }
   .qrbtn { margin-left: 8px; padding: 1px 9px; font-size: .78rem; }
   .qrbtn.has { border-color: var(--accent); color: var(--accent); }
+  .released { border-color: var(--good); }
+  .released b { color: var(--good); }
+  .rbtn { margin-left: 8px; }
+  .mv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .mv select { width: auto; }
+  #mvList { max-height: 360px; overflow: auto; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -116,7 +122,9 @@
     <button class="ghost" id="payCsv" type="button">Export payroll CSV</button>
     <button class="ghost" id="collapseAll" type="button">Collapse all</button>
     <button class="ghost" id="expandAll" type="button">Expand all</button>
+    <button id="doneBtn" type="button" hidden>Done (salary released)</button>
   </div>
+  <p class="panel released" id="doneNote" role="status" hidden></p>
 
   <section class="panel" id="cpSection">
     <h2 id="cpHead" style="margin:0 0 4px;font-size:1.25rem"></h2>
@@ -139,7 +147,7 @@
   <section class="panel" id="payroll" style="margin-top:24px">
     <h2><button class="ghost small tg" id="payTgMain" data-tg="payroll" aria-expanded="false" aria-label="Show Payroll">▸</button>Payroll</h2>
     <div id="payBody" hidden>
-    <p class="hint">El Sera and Kransia: the special dividends (top 10 and admins) come off the sales first, then the rest is split equally among eligible players. A top 10 player only gets a dividend if they meet the minimum attendance. Rift and Conquest: everything is split equally among eligible players, and Conquest is counted in Red Diamonds.</p>
+    <p class="hint">El Sera and Kransia: the special dividends (top 10 and admins) come off the sales first, then the rest is split equally among eligible players. A top 10 player only gets a dividend if they meet the minimum attendance. With "move up" on, the next eligible player takes their place. Rift and Conquest: everything is split equally among eligible players, and Conquest is counted in Red Diamonds.</p>
     <div class="controls adminonly" id="payTop">
       <div>
         <label for="payRate">USD rate for this week (PHP per 1 USD)</label>
@@ -169,6 +177,19 @@
         </div>
       </div>
     </details>
+    <div class="controls adminonly" style="margin:10px 0">
+      <div>
+        <label class="hint"><input type="checkbox" id="cfgMoveUp"> Move the next eligible player up when a top 10 player misses the required attendance</label>
+        <label for="cfgMoveFrom">Apply from the week starting (empty means every week)</label>
+        <input id="cfgMoveFrom" type="date">
+      </div>
+    </div>
+    <details id="mvBox" style="margin:10px 0" hidden>
+      <summary>Move members between MrV's and Aftermathキ's groups (owner only)</summary>
+      <input id="mvSearch" type="text" placeholder="Search player" aria-label="Search player to move" style="margin:8px 0">
+      <p class="hint" id="mvStatus" role="status"></p>
+      <div id="mvList"></div>
+    </details>
     <p class="hint" id="payNote" role="status"></p>
     <div id="payTypes"></div>
     <div id="payAll"></div>
@@ -195,6 +216,24 @@
     </div>
   </div>
 </div>
+<div class="modal" id="rcModal" hidden role="dialog" aria-modal="true" aria-labelledby="rcTitle">
+  <div class="modalbox">
+    <h2 id="rcTitle">Receipt</h2>
+    <p class="stats" id="rcStatus" aria-live="polite"></p>
+    <img id="rcImg" alt="Payment receipt" hidden style="display:block;max-width:100%;max-height:55vh;margin:8px auto;background:#fff">
+    <div class="drop" id="rcDrop" tabindex="0">
+      Paste the receipt (Ctrl+V), drop it here, or
+      <button class="ghost small" id="rcPick" type="button">choose a file</button>
+      <input id="rcFile" type="file" accept="image/*" hidden>
+      <div class="hint">Everyone who opens this site can see the receipt. Cover account numbers first.</div>
+    </div>
+    <div class="mActions">
+      <button class="ghost" id="rcDelete" type="button" hidden>Delete receipt</button>
+      <button id="rcSave" type="button" hidden>Save receipt</button>
+      <button class="ghost" id="rcClose" type="button">Skip</button>
+    </div>
+  </div>
+</div>
 <script src="shared.js"></script>
 <script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder. Upload shared.js to GitHub next to this file, then reload.</p>'); }</script>
 <script>
@@ -202,7 +241,7 @@
   var TYPES = BM.TYPES;
   var CLOUD = BM.configured();
   var UIKEY = "bossAttendance.payui.v1";
-  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, qrFlags: {}, adminPct: null, payMode: "DEF", collapsed: {}, groupTypes: null };
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, qrFlags: {}, adminPct: null, groups: {}, payMode: "DEF", collapsed: {}, groupTypes: null };
   var canEdit = false, isOwner = false, loaded = false, curUser = null, cloud = null, lastSent = null;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return BM.esc(s); }
@@ -282,6 +321,47 @@
     var n = Number(v);
     return n >= 0 ? n : 1.5;
   }
+  function doneRec(w) { var pay = w ? payOf(w, false) : null; return (pay && pay.done) || null; }
+  function groupOf(w, pid, name) {
+    var d = doneRec(w), g = d ? d.groups[pid] : state.groups[pid];
+    return g === POC_GROUPS[0].key || g === POC_GROUPS[1].key ? g : pocKey(name);
+  }
+  function moveUpOn(w) {
+    var d = doneRec(w);
+    if (d) return !!d.moveUp;
+    var c = state.payrollCfg;
+    return c.moveUp !== false && (!c.moveUpFrom || w >= c.moveUpFrom);
+  }
+  /* the full order for the top 10: the whole combat power ranking, or the ten hand-picked slots */
+  function topOrder(w, type) {
+    var d = doneRec(w);
+    if (d) return (d.order && d.order[type]) || [];
+    var tp = typePayOf(w, type, false);
+    return autoTopOn(w) ? rankedList(w).map(function (x) { return x.p.id; }) : ((tp && tp.top) || []).slice();
+  }
+  /* works out who gets each rank; a skipped player keeps a note of the rank they lost */
+  function topSlots(order, byId, moveUp) {
+    var out = { win: [], lost: [] };
+    for (var i = 0; i < order.length && out.win.length < 10; i++) {
+      var r = order[i] && byId[order[i]];
+      if (r && r.elig) out.win.push(r.p.id);
+      else {
+        if (r) out.lost.push({ id: r.p.id, rank: i + 1 });
+        if (!moveUp) out.win.push("");
+      }
+    }
+    return out;
+  }
+  function releaseWeek(w) {
+    var rec = { ts: Date.now(), by: String((curUser && curUser.email) || ""), cfg: JSON.parse(JSON.stringify(state.payrollCfg)),
+      moveUp: moveUpOn(w), admins: adminList(), elig: {}, order: {}, groups: {} };
+    TYPES.forEach(function (t) {
+      rec.elig[t] = computePayroll(w, t).rows.filter(function (r) { return r.elig; }).map(function (r) { return r.p.id; });
+      if (typeCfg(t).special) rec.order[t] = topOrder(w, t);
+    });
+    state.players.forEach(function (p) { rec.groups[p.id] = groupOf(w, p.id, p.name); });
+    payOf(w, true).done = rec;
+  }
   function adminList() {
     var out = [];
     ADMIN_NAMES.forEach(function (n, i) {
@@ -304,7 +384,7 @@
     return ADMIN_NAMES.filter(function (n) { return have.indexOf(nameKey(n)) === -1; });
   }
   function defaultCfg() {
-    return { minAtt: 75, adminPct: 1.5, rankPct: [6, 5, 4, 2, 2, 2, 1.5, 1.5, 1.5, 1.5] };
+    return { moveUp: true, moveUpFrom: "2026-12-21", minAtt: 75, adminPct: 1.5, rankPct: [6, 5, 4, 2, 2, 2, 1.5, 1.5, 1.5, 1.5] };
   }
   var payWeek = null, payUI = { sig: "" };
   function payWeekKey() {
@@ -333,14 +413,14 @@
 
   /* Money is worked out in centavos (PHP) or whole units (Red Diamonds) to avoid rounding drift. */
   function computePayroll(w, type) {
-    var cfg = state.payrollCfg, tc = typeCfg(type), tp = typePayOf(w, type, false) || { sales: 0, top: [] };
+    var done = doneRec(w), cfg = done ? done.cfg : state.payrollCfg, tc = typeCfg(type), tp = typePayOf(w, type, false) || { sales: 0, top: [] };
     var k = tc.unit === "RD" ? 1 : 100;
     var bosses = state.bosses.filter(function (b) { return b.type === type && weekOf(b.date) === w; });
     var sales = Math.round((Number(tp.sales) || 0) * k);
     var minAtt = Number(cfg.minAtt) || 0;
     var rows = state.players.map(function (p) {
       var a = attended(p, bosses);
-      return { p: p, att: pct(p, bosses), elig: bosses.length > 0 && a * 100 >= minAtt * bosses.length,
+      return { p: p, att: pct(p, bosses), elig: done ? (done.elig[type] || []).indexOf(p.id) !== -1 : bosses.length > 0 && a * 100 >= minAtt * bosses.length,
         roles: [], forfeit: [], specPct: 0, special: 0, base: 0, total: 0 };
     });
     var byId = {};
@@ -352,8 +432,10 @@
       r.roles.push(role); r.specPct += pc; r.special += Math.round(sales * pc / 100);
     }
     if (tc.special) {
-      topFor(w, tp).forEach(function (id, i) { if (id) giveSpecial(id, Number(cfg.rankPct[i]) || 0, "Top " + (i + 1), true); });
-      adminList().forEach(function (a) { giveSpecial(a.id, a.pct, "Admin", false); });
+      var slots = topSlots(topOrder(w, type), byId, moveUpOn(w));
+      slots.lost.forEach(function (x) { byId[x.id].forfeit.push("Top " + x.rank); });
+      slots.win.forEach(function (id, i) { if (id) giveSpecial(id, Number(cfg.rankPct[i]) || 0, "Top " + (i + 1), false); });
+      (done ? done.admins || [] : adminList()).forEach(function (a) { giveSpecial(a.id, a.pct, "Admin", false); });
     }
     var special = rows.reduce(function (a, r) { return a + r.special; }, 0);
     var pool = Math.max(0, sales - special);
@@ -379,8 +461,17 @@
   }
   function paidBox(w, key, label, p) {
     var on = paidOn(w, key, p.id);
-    if (!canEdit) return on ? '<span class="yes" role="img" aria-label="Paid">✓</span>' : '<span class="no" role="img" aria-label="Not paid">–</span>';
-    return '<input type="checkbox" data-paid="' + esc(key) + '" data-pid="' + esc(p.id) + '" data-plabel="' + esc(label) + '" data-pname="' + esc(p.name) + '"' + (on ? " checked" : "") + ' aria-label="Mark ' + esc(p.name) + ' as paid">';
+    var has = on && receiptId(w, key, p.id);
+    function btn(text) { return '<button class="ghost small rbtn" type="button" data-rc="' + esc(key) + '" data-pid="' + esc(p.id) + '">' + text + '</button>'; }
+    if (!canEdit) return (on ? '<span class="yes" role="img" aria-label="Paid">✓</span>' : '<span class="no" role="img" aria-label="Not paid">–</span>') + (has ? btn("View receipt") : "");
+    return '<input type="checkbox" data-paid="' + esc(key) + '" data-pid="' + esc(p.id) + '" data-plabel="' + esc(label) + '" data-pname="' + esc(p.name) + '"' + (on ? " checked" : "") + ' aria-label="Mark ' + esc(p.name) + ' as paid">' + (on ? btn(has ? "Receipt" : "Add receipt") : "");
+  }
+  function receiptId(w, key, pid) { var pay = payOf(w, false), m = pay && pay.receipts && pay.receipts[key]; return (m && m[pid]) || ""; }
+  function setReceipt(w, key, pid, id) {
+    var pay = payOf(w, true);
+    if (!pay.receipts) pay.receipts = {};
+    if (id) (pay.receipts[key] || (pay.receipts[key] = {}))[pid] = id;
+    else if (pay.receipts[key]) { delete pay.receipts[key][pid]; if (!Object.keys(pay.receipts[key]).length) delete pay.receipts[key]; }
   }
   function nameList(names) { return names.length > 4 ? names.slice(0, 4).join(", ") + " and " + (names.length - 4) + " more" : names.join(", "); }
   var paidLog = { map: {}, timer: null };
@@ -494,7 +585,7 @@
     var buckets = POC_GROUPS.map(function () { return []; });
     Object.keys(byId).forEach(function (id) {
       var e = byId[id]; e.cur = curOf(e);
-      buckets[pocKey(e.name) === POC_GROUPS[0].key ? 0 : 1].push(e);
+      buckets[groupOf(w, e.p.id, e.name) === POC_GROUPS[0].key ? 0 : 1].push(e);
     });
     var html = '<div class="filterbar" style="margin-top:14px"><span class="hint">Show boss types:</span>' +
       TYPES.map(function (t) { return '<label class="chk"><input type="checkbox" data-gt="' + esc(t) + '"' + (sel.indexOf(t) !== -1 ? " checked" : "") + '> ' + esc(t) + '</label>'; }).join("") +
@@ -602,9 +693,15 @@
       if (rw) rw.hidden = auto;
       if (an) {
         an.hidden = !auto;
-        if (auto) an.textContent = "Top 10 from the combat power ranking: " + rankedList(w).slice(0, 10).map(function (x, k) { return (k + 1) + " " + x.p.name; }).join(", ") + ".";
+        if (auto) an.textContent = moveUpOn(w) ? "The top 10 follow the combat power ranking. Players who miss the attendance are skipped and the next ones move up."
+          : "Top 10 from the combat power ranking: " + rankedList(w).slice(0, 10).map(function (x, k) { return (k + 1) + " " + x.p.name; }).join(", ") + ".";
       }
     });
+    var frozen = !!doneRec(w);
+    $("payRate").disabled = $("payAutoTop").disabled = frozen;
+    Array.prototype.forEach.call($("payTypes").querySelectorAll("input[data-sales], select[data-rank]"), function (el) { el.disabled = frozen; });
+    $("cfgMoveUp").checked = cfg.moveUp !== false;
+    setVal($("cfgMoveFrom"), cfg.moveUpFrom || "");
     var atEl = $("payAutoTop");
     if (atEl && document.activeElement !== atEl) atEl.checked = !(pay && pay.topAuto === false);
     $("payAutoHint").textContent = w && !powerTop(w).length ? "No combat power ranking is saved for this week yet, so the top 10 are picked by hand." : "";
@@ -620,15 +717,43 @@
     var keys = weekKeys().filter(function (k) { return k !== "nodate"; });
     var w = payWeekKey();
     $("payWeek").innerHTML = keys.length
-      ? keys.map(function (k) { return '<option value="' + k + '">' + weekLabel(k) + '</option>'; }).join("")
+      ? keys.map(function (k) { return '<option value="' + k + '">' + weekLabel(k) + (doneRec(k) ? " ✓ Released" : "") + '</option>'; }).join("")
       : '<option value="">No weeks yet</option>';
     if (w) $("payWeek").value = w;
     $("payCur").value = state.payMode;
     var pcol = isCollapsed("payroll", true);
     $("payBody").hidden = pcol; $("payTgMain").textContent = pcol ? "▸" : "▾";
     $("payTgMain").setAttribute("aria-expanded", String(!pcol)); $("payTgMain").setAttribute("aria-label", (pcol ? "Show" : "Hide") + " Payroll");
+    var d = doneRec(w);
+    $("doneBtn").hidden = !canEdit || !w || !loaded;
+    $("doneBtn").textContent = d ? "Reopen week" : "Done (salary released)";
+    $("doneBtn").className = d ? "ghost" : "";
+    $("doneNote").hidden = !d;
+    if (d) $("doneNote").innerHTML = "<b>Salary released</b> for " + esc(weekLabel(w)) + " on " + esc(new Date(d.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })) + ". This week's payroll is final.";
     renderPayInputs(w);
     renderPayTables(w);
+    renderMove();
+  }
+  function renderMove() {
+    $("mvBox").hidden = !isOwner;
+    if (!isOwner) return;
+    var q = $("mvSearch").value.trim().toLowerCase();
+    $("mvList").innerHTML = state.players.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) !== -1; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); })
+      .map(function (p) {
+        var g = groupOf(null, p.id, p.name);
+        return '<div class="mv"><span>' + esc(p.name) + '</span><select data-mv="' + esc(p.id) + '" aria-label="Group for ' + esc(p.name) + '">' +
+          POC_GROUPS.map(function (x) { return '<option value="' + x.key + '"' + (x.key === g ? " selected" : "") + '>' + (x.key === "MrV" ? "MrV's members" : "Aftermathキ's members") + '</option>'; }).join("") + '</select></div>';
+      }).join("");
+  }
+  /* paid ticks and receipts follow the player in weeks that are not released yet */
+  function moveMarks(pid, from, to) {
+    Object.keys(state.payroll).forEach(function (w) {
+      if (doneRec(w)) return;
+      var on = paidOn(w, "grp:" + from, pid), rc = receiptId(w, "grp:" + from, pid);
+      if (on) { setPaid(w, "grp:" + to, pid, true); setPaid(w, "grp:" + from, pid, false); }
+      if (rc) { setReceipt(w, "grp:" + to, pid, rc); setReceipt(w, "grp:" + from, pid, ""); }
+    });
   }
 
   $("adminPctGrid").innerHTML = ADMIN_NAMES.map(function (n, i) {
@@ -652,6 +777,7 @@
     if (!canEdit) return;
     var t = e.target, w = payWeekKey(), cfg = state.payrollCfg, tp, n = parseFloat(t.value);
     if (!(n >= 0)) n = 0;
+    if (doneRec(w) && (t.id === "payRate" || t.id === "payAutoTop" || t.hasAttribute("data-sales") || t.hasAttribute("data-rank"))) return;
     if (t.id === "payRate") {
       if (!w) return;
       payOf(w, true).rate = n;
@@ -669,7 +795,13 @@
       tp.top[i] = t.value;
     } else if (t.hasAttribute("data-paid")) {
       if (!w) return;
-      setPaid(w, t.getAttribute("data-paid"), t.getAttribute("data-pid"), t.checked);
+      var pkey = t.getAttribute("data-paid"), ppid = t.getAttribute("data-pid"), rid = receiptId(w, pkey, ppid);
+      if (!t.checked && rid) {
+        if (!window.confirm("Unmarking also deletes the receipt. Continue?")) { t.checked = true; return; }
+        dropReceipt(w, pkey, ppid);
+      }
+      setPaid(w, pkey, ppid, t.checked);
+      if (t.checked) openReceipt(w, pkey, ppid);
       logPaid(t.getAttribute("data-plabel"), t.getAttribute("data-pname"), t.checked, w);
       save();
     } else if (t.id === "payAutoTop") {
@@ -742,7 +874,7 @@
       gh.push("Conquest Red Diamonds", "Paid");
       out.push(gh.map(q).join(","));
       names.map(function (nm) {
-        return { nm: nm, grp: pocKey(nm), usd: mode === "USD" || (mode === "DEF" && rate > 0 && usdDefault(nm)), g: grand[nm] };
+        return { nm: nm, grp: groupOf(w, grand[nm].id, nm), usd: mode === "USD" || (mode === "DEF" && rate > 0 && usdDefault(nm)), g: grand[nm] };
       }).sort(function (a, b) {
         return (a.grp === b.grp ? 0 : (a.grp === POC_GROUPS[0].key ? -1 : 1)) || b.g.php - a.g.php || b.g.rd - a.g.rd || a.nm.localeCompare(b.nm);
       }).forEach(function (r) {
@@ -784,7 +916,7 @@
       return { p: byId[x.p], cp: Number(x.cp) || 0, att: weekAttPct(byId[x.p], w) };
     }).sort(function (a, b) { return b.cp - a.cp || b.att - a.att || a.p.name.localeCompare(b.p.name); });
   }
-  function rankLocked(w) { var r = w && state.power && state.power[w]; return !!(r && r.locked); }
+  function rankLocked(w) { var r = w && state.power && state.power[w]; return !!(doneRec(w) || (r && r.locked)); }
   function powerTop(w) { return w ? rankedList(w).slice(0, 10).map(function (x) { return x.p.id; }) : []; }
   function autoTopOn(w) { var pay = payOf(w, false); return !(pay && pay.topAuto === false) && powerTop(w).length > 0; }
   function topFor(w, tp) { return autoTopOn(w) ? powerTop(w) : (tp.top || []); }
@@ -953,7 +1085,7 @@
           typeAttCell(x.p, w, "El Sera", false) + typeAttCell(x.p, w, "Kransia", false) + typeAttCell(x.p, w, "Rift", true) + typeAttCell(x.p, w, "Conquest", true) + '</tr>';
       }).join("") + '</tbody></table></div>' +
       '<p class="hint">The top 10 (above the line) fill the Top 1 to Top 10 payroll slots. Y means the player met the minimum attendance for that boss type this week. Ties are broken by El Sera and Kransia attendance only.</p>' +
-      (canEdit ? '<div class="mActions">' + (lk ? '' : '<button class="ghost" id="cpEdit" type="button">Edit this ranking</button><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button>') + '<button class="ghost" id="cpLock" type="button">' + (lk ? 'Unlock ranking' : 'Lock ranking') + '</button></div>' : "") + (lk && canEdit ? '<p class="hint">This ranking is locked. Click Unlock ranking to edit, replace or delete it.</p>' : "");
+      (canEdit ? '<div class="mActions">' + (lk ? '' : '<button class="ghost" id="cpEdit" type="button">Edit this ranking</button><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button>') + (doneRec(w) ? '' : '<button class="ghost" id="cpLock" type="button">' + (lk ? 'Unlock ranking' : 'Lock ranking') + '</button>') + '</div>' : "") + (lk && canEdit ? '<p class="hint">' + (doneRec(w) ? 'Salary is released for this week. Reopen the week to change the ranking.' : 'This ranking is locked. Click Unlock ranking to edit, replace or delete it.') + '</p>' : "");
   }
 
   function renderAll() { renderCp(); renderPayroll(); }
@@ -1018,11 +1150,11 @@
   /* ---------- payroll QR images (stored in their own admin-only collection) ---------- */
   var qr = { pid: null, file: null, url: null, cache: {} };
   function qrPlayer() { return state.players.filter(function (x) { return x.id === qr.pid; })[0]; }
-  function compressQr(file) {
+  function compressQr(file, max) {
     return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
-        var W = img.naturalWidth, H = img.naturalHeight, scale = Math.min(1, 1000 / Math.max(W, H)), out = "";
+        var W = img.naturalWidth, H = img.naturalHeight, scale = Math.min(1, (max || 1000) / Math.max(W, H)), out = "";
         for (var i = 0; i < 8; i++) {
           var w = Math.max(1, Math.round(W * scale)), h = Math.max(1, Math.round(H * scale));
           var c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -1147,6 +1279,142 @@
     document.body.appendChild(a); a.click(); a.remove();
   });
 
+  /* ---------- receipts (one per paid tick, anyone can view) ---------- */
+  var rc = { w: null, key: null, pid: null, file: null, url: null, token: 0, cache: {} };
+  function dropReceipt(w, key, pid) {
+    var id = receiptId(w, key, pid);
+    if (!id) return;
+    setReceipt(w, key, pid, "");
+    delete rc.cache[id];
+    if (cloud && cloud.ready) cloud.fs.deleteDoc(cloud.fs.doc(cloud.db, "receipts", id)).catch(function () { showMsg("The old receipt could not be deleted online."); });
+  }
+  function rcClear() {
+    if (rc.url) URL.revokeObjectURL(rc.url);
+    rc.file = null; rc.url = null; $("rcSave").hidden = true; $("rcSave").disabled = false;
+  }
+  function closeReceipt() { $("rcModal").hidden = true; rc.pid = null; rc.token++; rcClear(); $("rcImg").removeAttribute("src"); }
+  async function openReceipt(w, key, pid) {
+    var pl = state.players.filter(function (x) { return x.id === pid; })[0];
+    if (!pl) return;
+    rcClear(); rc.w = w; rc.key = key; rc.pid = pid;
+    var token = ++rc.token, id = receiptId(w, key, pid);
+    $("rcTitle").textContent = "Receipt: " + pl.name;
+    $("rcImg").hidden = true; $("rcImg").removeAttribute("src");
+    $("rcDrop").hidden = !canEdit; $("rcDelete").hidden = !(canEdit && id);
+    $("rcClose").textContent = canEdit && !id ? "Skip" : "Close";
+    $("rcStatus").textContent = id ? "Loading…" : "Adding a receipt is optional.";
+    $("rcModal").hidden = false;
+    if (!id) return;
+    try {
+      var data = rc.cache[id];
+      if (!data) {
+        var fs = cloud.fs, snap = await fs.getDoc(fs.doc(cloud.db, "receipts", id));
+        if (!snap.exists()) throw new Error("not found");
+        data = rc.cache[id] = snap.data().img;
+      }
+      if (token !== rc.token || rc.file) return;
+      $("rcImg").src = data; $("rcImg").hidden = false; $("rcStatus").textContent = "";
+    } catch (err) {
+      if (token === rc.token) $("rcStatus").textContent = "The receipt could not be loaded.";
+    }
+  }
+  function rcChoose(file) {
+    if (!canEdit) return;
+    if (!file || !/^image\//.test(file.type)) { $("rcStatus").textContent = "Please choose an image file."; return; }
+    rcClear();
+    rc.file = file; rc.url = URL.createObjectURL(file);
+    $("rcImg").src = rc.url; $("rcImg").hidden = false; $("rcSave").hidden = false;
+    $("rcStatus").textContent = "Not saved yet. Click Save receipt.";
+  }
+  $("rcSave").addEventListener("click", async function () {
+    var w = rc.w, key = rc.key, pid = rc.pid, token = rc.token;
+    if (!rc.file || !pid || !canEdit || !cloud || !cloud.ready) return;
+    $("rcSave").disabled = true; $("rcStatus").textContent = "Saving…";
+    try {
+      var data = await compressQr(rc.file, 1600), fs = cloud.fs;
+      var id = w + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      await fs.setDoc(fs.doc(cloud.db, "receipts", id), { img: data });
+      if (!paidOn(w, key, pid)) { fs.deleteDoc(fs.doc(cloud.db, "receipts", id)).catch(function () {}); return; }
+      dropReceipt(w, key, pid);
+      setReceipt(w, key, pid, id); rc.cache[id] = data; save();
+      renderPayTables(payWeekKey());
+      if (token === rc.token) closeReceipt();
+    } catch (err) {
+      if (token !== rc.token) return;
+      $("rcSave").disabled = false;
+      $("rcStatus").textContent = err && err.code === "permission-denied" ? "The database refused it. Publish the new receipts rule first." : "The receipt could not be saved. " + ((err && err.message) || "");
+    }
+  });
+  $("rcDelete").addEventListener("click", function () {
+    if (!canEdit || !window.confirm("Delete this receipt?")) return;
+    dropReceipt(rc.w, rc.key, rc.pid); save(); closeReceipt(); renderPayTables(payWeekKey());
+  });
+  $("rcClose").addEventListener("click", closeReceipt);
+  $("rcModal").addEventListener("click", function (e) { if (e.target === $("rcModal")) closeReceipt(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("rcModal").hidden) closeReceipt(); });
+  $("rcPick").addEventListener("click", function () { $("rcFile").click(); });
+  $("rcFile").addEventListener("change", function (e) { rcChoose(e.target.files[0]); e.target.value = ""; });
+  document.addEventListener("paste", function (e) {
+    if ($("rcModal").hidden) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) if (items[i].type.indexOf("image") === 0) { e.preventDefault(); rcChoose(items[i].getAsFile()); return; }
+  });
+  ["dragenter", "dragover"].forEach(function (ev) { $("rcModal").addEventListener(ev, function (e) { e.preventDefault(); $("rcDrop").classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (ev) { $("rcModal").addEventListener(ev, function (e) { e.preventDefault(); $("rcDrop").classList.remove("over"); }); });
+  $("rcModal").addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) rcChoose(e.dataTransfer.files[0]); });
+  $("payroll").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-rc]");
+    if (b) openReceipt(payWeekKey(), b.getAttribute("data-rc"), b.getAttribute("data-pid"));
+  });
+
+  /* ---------- Done (salary released), move up, move between groups ---------- */
+  $("doneBtn").addEventListener("click", function () {
+    var w = payWeekKey();
+    if (!w || !canEdit || !loaded) return;
+    if (doneRec(w)) {
+      if (!window.confirm("Reopen " + weekLabel(w) + "? Its payroll will be worked out again from the current data.")) return;
+      delete payOf(w, false).done;
+      logc("Payroll", "Reopened a released week (" + weekLabel(w) + ")");
+    } else {
+      if (!window.confirm("Mark " + weekLabel(w) + " as Salary Released? The amounts, top 10 and groups will be frozen.")) return;
+      clearCp();
+      releaseWeek(w);
+      logc("Payroll", "Marked salary as released (" + weekLabel(w) + ")");
+    }
+    save(); renderAll();
+  });
+  $("cfgMoveUp").addEventListener("change", function () {
+    if (!canEdit) return;
+    state.payrollCfg.moveUp = $("cfgMoveUp").checked;
+    logc("Settings", "Top 10 move up turned " + (state.payrollCfg.moveUp ? "on" : "off"));
+    save(); renderPayroll();
+  });
+  $("cfgMoveFrom").addEventListener("change", function () {
+    if (!canEdit) return;
+    state.payrollCfg.moveUpFrom = $("cfgMoveFrom").value;
+    logc("Settings", "Top 10 move up starts: " + (state.payrollCfg.moveUpFrom || "every week"));
+    save(); renderPayroll();
+  });
+  $("mvSearch").addEventListener("input", renderMove);
+  $("mvList").addEventListener("change", function (e) {
+    var t = e.target, pid = t.getAttribute("data-mv");
+    var pl = state.players.filter(function (x) { return x.id === pid; })[0];
+    if (!pl || !isOwner || !cloud || !cloud.ready) return;
+    var from = groupOf(null, pid, pl.name), to = t.value, fs = cloud.fs, map = {};
+    Object.keys(state.groups).forEach(function (k) { map[k] = state.groups[k]; });
+    map[pid] = to;
+    t.disabled = true; $("mvStatus").textContent = "Saving…";
+    fs.setDoc(fs.doc(cloud.db, "groups", "main"), { map: map }).then(function () {
+      state.groups = map; moveMarks(pid, from, to); save();
+      logc("Settings", "Moved " + pl.name + " to " + to + "'s group");
+      $("mvStatus").textContent = "Moved " + pl.name + " to " + to + "'s group.";
+      renderPayroll();
+    }).catch(function (err) {
+      $("mvStatus").textContent = "Could not move " + pl.name + " (" + ((err && err.code) || "error") + "). Publish the new groups rule first.";
+      renderMove();
+    });
+  });
+
   /* ---------- events ---------- */
   $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
   $("cpSection").addEventListener("click", function (e) {
@@ -1238,7 +1506,7 @@
   });
   $("cpFile").addEventListener("change", function (e) { cpAddFiles(e.target.files); e.target.value = ""; });
   document.addEventListener("paste", function (e) {
-    if (!canEdit || isCollapsed("cp", false) || !$("qrModal").hidden) return;
+    if (!canEdit || isCollapsed("cp", false) || !$("qrModal").hidden || !$("rcModal").hidden) return;
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
@@ -1313,7 +1581,14 @@
   migrate();
   updateAuthBar();
   renderAll();
-  if (CLOUD) BM.connect({ onRoster: onRoster, onMarks: onMarks, onSettings: onSettings, onAuth: onAuth, onError: onError }).then(function (c) { cloud = c; });
+  if (CLOUD) BM.connect({ onRoster: onRoster, onMarks: onMarks, onSettings: onSettings, onAuth: onAuth, onError: onError }).then(function (c) {
+    cloud = c;
+    if (!c.ready) return;
+    c.fs.onSnapshot(c.fs.doc(c.db, "groups", "main"), function (snap) {
+      state.groups = (snap.exists() && snap.data().map) || {};
+      renderPayroll();
+    }, function () { showMsg("Could not load the member groups. Publish the new groups rule in Firestore."); });
+  });
 })();
 </script>
 </body>
