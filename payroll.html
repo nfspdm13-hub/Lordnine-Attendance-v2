@@ -461,8 +461,10 @@
   }
   function paidBox(w, key, label, p) {
     var on = paidOn(w, key, p.id);
-    var has = on && receiptId(w, key, p.id);
-    function btn(text) { return '<button class="ghost small rbtn" type="button" data-rc="' + esc(key) + '" data-pid="' + esc(p.id) + '">' + text + '</button>'; }
+    var noReceipt = key === "type:Conquest";
+    var has = !noReceipt && on && receiptId(w, key, p.id);
+    function btn(text) { if (noReceipt) return "";
+      return '<button class="ghost small rbtn" type="button" data-rc="' + esc(key) + '" data-pid="' + esc(p.id) + '">' + text + '</button>'; }
     if (!canEdit) return (on ? '<span class="yes" role="img" aria-label="Paid">✓</span>' : '<span class="no" role="img" aria-label="Not paid">–</span>') + (has ? btn("View receipt") : "");
     return '<input type="checkbox" data-paid="' + esc(key) + '" data-pid="' + esc(p.id) + '" data-plabel="' + esc(label) + '" data-pname="' + esc(p.name) + '"' + (on ? " checked" : "") + ' aria-label="Mark ' + esc(p.name) + ' as paid">' + (on ? btn(has ? "Receipt" : "Add receipt") : "");
   }
@@ -690,11 +692,20 @@
       var g = $("rankGrid" + i);
       if (g) Array.prototype.forEach.call(g.querySelectorAll("select"), function (el, k) { setVal(el, (tp && tp.top[k]) || ""); });
       var auto = w ? autoTopOn(w) : false, rw = $("rankWrap" + i), an = $("autoTop" + i);
-      if (rw) rw.hidden = auto;
+      /* automatic, but no ranking saved yet and nothing picked by hand: show what to do instead of empty dropdowns */
+      var waiting = !!w && !auto && !(pay && pay.topAuto === false) && !doneRec(w) &&
+        !TYPES.some(function (x) { var h = typePayOf(w, x, false); return h && h.top.some(Boolean); });
+      if (rw) rw.hidden = auto || waiting;
       if (an) {
-        an.hidden = !auto;
-        if (auto) an.textContent = moveUpOn(w) ? "The top 10 follow the combat power ranking. Players who miss the attendance are skipped and the next ones move up."
-          : "Top 10 from the combat power ranking: " + rankedList(w).slice(0, 10).map(function (x, k) { return (k + 1) + " " + x.p.name; }).join(", ") + ".";
+        an.hidden = !(auto || waiting);
+        if (waiting) an.textContent = "No combat power ranking is saved for this week yet. Save one in Combat power ranking and the top 10 fill in automatically. Until then no top 10 dividend is given.";
+        else if (auto) {
+          var got = computePayroll(w, t).rows.map(function (r) {
+            var m = /Top (\d+)/.exec(r.roles.join(" "));
+            return m ? { n: Number(m[1]), name: r.p.name } : null;
+          }).filter(Boolean).sort(function (x, y) { return x.n - y.n; });
+          an.textContent = "Automatic top 10 from the combat power ranking: " + (got.map(function (x) { return x.n + " " + x.name; }).join(", ") || "nobody has met the required attendance yet") + ".";
+        }
       }
     });
     var frozen = !!doneRec(w);
@@ -704,7 +715,7 @@
     setVal($("cfgMoveFrom"), cfg.moveUpFrom || "");
     var atEl = $("payAutoTop");
     if (atEl && document.activeElement !== atEl) atEl.checked = !(pay && pay.topAuto === false);
-    $("payAutoHint").textContent = w && !powerTop(w).length ? "No combat power ranking is saved for this week yet, so the top 10 are picked by hand." : "";
+    $("payAutoHint").textContent = w && !powerTop(w).length ? "No combat power ranking is saved for this week yet." : "";
     Array.prototype.forEach.call($("rankPctGrid").querySelectorAll("input"), function (el, i) { setVal(el, cfg.rankPct[i]); });
     setVal($("payRate"), pay && pay.rate ? pay.rate : "");
     setVal($("cfgMin"), cfg.minAtt);
@@ -801,7 +812,7 @@
         dropReceipt(w, pkey, ppid);
       }
       setPaid(w, pkey, ppid, t.checked);
-      if (t.checked) openReceipt(w, pkey, ppid);
+      if (t.checked && pkey !== "type:Conquest") openReceipt(w, pkey, ppid);
       logPaid(t.getAttribute("data-plabel"), t.getAttribute("data-pname"), t.checked, w);
       save();
     } else if (t.id === "payAutoTop") {
