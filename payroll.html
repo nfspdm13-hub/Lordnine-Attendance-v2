@@ -115,9 +115,9 @@
     <select id="payWeek"></select>
     <label for="payCur">Show in</label>
     <select id="payCur">
-      <option value="DEF">Default (USD for some players, PHP for the rest)</option>
+      <option value="DEF">Default (each member's payment method)</option>
       <option value="PHP">All in PHP (₱)</option>
-      <option value="USD">All in USD ($)</option>
+      <option value="USD">All in USDT</option>
     </select>
     <button class="ghost" id="payCsv" type="button">Export payroll CSV</button>
     <button class="ghost" id="collapseAll" type="button">Collapse all</button>
@@ -150,7 +150,7 @@
     <p class="hint">El Sera and Kransia: the special dividends (top 10 and admins) come off the sales first, then the rest is split equally among eligible players. A top 10 player only gets a dividend if they meet the minimum attendance. With "move up" on, the next eligible player takes their place. Rift and Conquest: everything is split equally among eligible players, and Conquest is counted in Red Diamonds.</p>
     <div class="controls adminonly" id="payTop">
       <div>
-        <label for="payRate">USD rate for this week (PHP per 1 USD)</label>
+        <label for="payRate">USDT rate for this week (PHP per 1 USDT)</label>
         <input id="payRate" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 58.50">
         <label class="hint"><input type="checkbox" id="payAutoTop"> Use the combat power ranking for the top 10</label>
         <span class="hint" id="payAutoHint"></span>
@@ -190,6 +190,11 @@
       <p class="hint" id="mvStatus" role="status"></p>
       <div id="mvList"></div>
     </details>
+    <details id="pmBox" style="margin:10px 0" hidden>
+      <summary>Member payment methods (PHP or USDT)</summary>
+      <input id="pmSearch" type="text" placeholder="Search player" aria-label="Search player payment method" autocomplete="off" style="margin:8px 0">
+      <div id="pmList" style="max-height:360px;overflow:auto"></div>
+    </details>
     <p class="hint" id="payNote" role="status"></p>
     <div id="payTypes"></div>
     <div id="payAll"></div>
@@ -213,6 +218,22 @@
       <button class="ghost" id="qrCancel" type="button" hidden>Cancel new QR</button>
       <button id="qrSave" type="button" hidden>Save QR</button>
       <button class="ghost" id="qrClose" type="button">Close</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="wlModal" hidden role="dialog" aria-modal="true" aria-labelledby="wlTitle">
+  <div class="modalbox">
+    <h2 id="wlTitle">USDT wallet</h2>
+    <p class="stats" id="wlStatus" aria-live="polite"></p>
+    <label for="wlNet">Network</label>
+    <select id="wlNet"><option value="">— choose —</option><option>TRC20</option><option>BEP20</option><option>ERC20</option><option>Polygon</option><option>Other</option></select>
+    <label for="wlAddr">Wallet address</label>
+    <input id="wlAddr" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120">
+    <div class="mActions">
+      <button class="ghost" id="wlCopy" type="button">Copy address</button>
+      <button class="ghost" id="wlDelete" type="button" hidden>Delete wallet</button>
+      <button id="wlSave" type="button">Save wallet</button>
+      <button class="ghost" id="wlClose" type="button">Close</button>
     </div>
   </div>
 </div>
@@ -241,7 +262,7 @@
   var TYPES = BM.TYPES;
   var CLOUD = BM.configured();
   var UIKEY = "bossAttendance.payui.v1";
-  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, qrFlags: {}, adminPct: null, groups: {}, payMode: "DEF", collapsed: {}, groupTypes: null };
+  var state = { players: [], bosses: [], marks: {}, weekStart: 1, payroll: {}, payrollCfg: null, power: {}, qrFlags: {}, payCur: {}, adminPct: null, groups: {}, payMode: "DEF", collapsed: {}, groupTypes: null };
   var canEdit = false, isOwner = false, loaded = false, curUser = null, cloud = null, lastSent = null;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return BM.esc(s); }
@@ -273,6 +294,7 @@
     if (!state.payroll || typeof state.payroll !== "object") state.payroll = {};
     if (!state.power || typeof state.power !== "object") state.power = {};
     if (!state.qrFlags || typeof state.qrFlags !== "object") state.qrFlags = {};
+    if (!state.payCur || typeof state.payCur !== "object") state.payCur = {};
     var dc = defaultCfg();
     if (!state.payrollCfg || typeof state.payrollCfg !== "object") state.payrollCfg = dc;
     else Object.keys(dc).forEach(function (k) { if (state.payrollCfg[k] === undefined) state.payrollCfg[k] = dc[k]; });
@@ -283,12 +305,12 @@
   /* only the payroll, its settings and the combat power are written from this page */
   function syncPayroll() {
     if (!CLOUD || !cloud || !cloud.ready || !canEdit || !loaded) return;
-    var data = { payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power, qrFlags: state.qrFlags };
+    var data = { payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power, qrFlags: state.qrFlags, payCur: state.payCur };
     var c = BM.canon(data);
     if (c === lastSent) return;
     lastSent = c;
     var fs = cloud.fs;
-    fs.setDoc(fs.doc(cloud.db, "roster", "main"), data, { mergeFields: ["payroll", "payrollCfg", "power", "qrFlags"] }).then(function () { showMsg(""); }).catch(function (err) {
+    fs.setDoc(fs.doc(cloud.db, "roster", "main"), data, { mergeFields: ["payroll", "payrollCfg", "power", "qrFlags", "payCur"] }).then(function () { showMsg(""); }).catch(function (err) {
       lastSent = null;
       var code = (err && err.code) ? String(err.code).replace("firestore/", "") : "unknown error";
       showMsg("Could not save to the online database (" + code + (curUser ? ", signed in as " + (curUser.email || "unknown") : ", not signed in") + "). " +
@@ -352,6 +374,29 @@
     }
     return out;
   }
+  function memberCur(w, pid, name) {
+    var d = doneRec(w), v = d && d.cur ? d.cur[pid] : state.payCur[pid];
+    return v === "PHP" || v === "USDT" ? v : (usdDefault(name) ? "USDT" : "PHP");
+  }
+  function curSelect(w, p) {
+    var v = memberCur(w, p.id, p.name);
+    if (!canEdit) return v;
+    return '<select data-cur="' + esc(p.id) + '" aria-label="Payment method for ' + esc(p.name) + '" style="width:auto"' + (doneRec(w) ? " disabled" : "") + '>' +
+      ["PHP", "USDT"].map(function (x) { return '<option' + (x === v ? " selected" : "") + '>' + x + '</option>'; }).join("") + '</select>';
+  }
+  function accountBtn(w, p) {
+    if (!canEdit) return "";
+    var usdt = memberCur(w, p.id, p.name) === "USDT", has = state.qrFlags[(usdt ? "w_" : "") + p.id];
+    return '<button class="ghost small qrbtn' + (has ? ' has' : '') + '" type="button" data-' + (usdt ? "wallet" : "qr") + '="' + esc(p.id) + '">' + (usdt ? "Wallet" : "View QR") + '</button>';
+  }
+  function renderMethods(w) {
+    $("pmBox").hidden = !canEdit;
+    if (!canEdit) return;
+    var q = $("pmSearch").value.trim().toLowerCase();
+    $("pmList").innerHTML = state.players.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) !== -1; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name); })
+      .map(function (p) { return '<div class="mv"><span>' + esc(p.name) + '</span><span>' + curSelect(null, p) + accountBtn(null, p) + '</span></div>'; }).join("");
+  }
   function releaseWeek(w) {
     var rec = { ts: Date.now(), by: String((curUser && curUser.email) || ""), cfg: JSON.parse(JSON.stringify(state.payrollCfg)),
       moveUp: moveUpOn(w), admins: adminList(), elig: {}, order: {}, groups: {} };
@@ -360,6 +405,8 @@
       if (typeCfg(t).special) rec.order[t] = topOrder(w, t);
     });
     state.players.forEach(function (p) { rec.groups[p.id] = groupOf(w, p.id, p.name); });
+    rec.cur = {};
+    state.players.forEach(function (p) { rec.cur[p.id] = memberCur(w, p.id, p.name); });
     payOf(w, true).done = rec;
   }
   function adminList() {
@@ -493,7 +540,8 @@
   window.addEventListener("pagehide", flushPaid);
 
   function fmtMoney(c, cur) {
-    return (cur === "USD" ? "$" : "₱") + (c / 100).toLocaleString(cur === "USD" ? "en-US" : "en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var n = (c / 100).toLocaleString(cur === "USD" ? "en-US" : "en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return cur === "USD" ? n + " USDT" : "₱" + n;
   }
   function fmtRD(c) { return Math.round(c).toLocaleString("en-US") + " RD"; }
   function fmtPct(v) { return String(+Number(v).toFixed(2)) + "%"; }
@@ -519,7 +567,7 @@
     }
     var cv = isRD ? function (c) { return c; } : ctx.conv;
     var F = isRD ? fmtRD : function (c) { return fmtMoney(c, cur); };
-    var unitLabel = isRD ? "RD" : cur;
+    var unitLabel = isRD ? "RD" : (cur === "USD" ? "USDT" : cur);
     var tot = { base: 0, special: 0, total: 0 }, paidN = 0;
     var shown = r.rows.filter(function (x) { return x.elig || x.special > 0 || x.forfeit.length; });
     var body = shown.map(function (x) {
@@ -583,7 +631,7 @@
         if (results[i].unit === "RD") e.rd += x.total; else e.php += x.total;
       });
     });
-    function curOf(e) { return ctx.mode === "USD" ? "USD" : (ctx.mode === "DEF" && rate > 0 && usdDefault(e.name) ? "USD" : "PHP"); }
+    function curOf(e) { return ctx.mode === "USD" ? "USD" : (ctx.mode === "DEF" && rate > 0 && memberCur(w, e.p.id, e.name) === "USDT" ? "USD" : "PHP"); }
     var buckets = POC_GROUPS.map(function () { return []; });
     Object.keys(byId).forEach(function (id) {
       var e = byId[id]; e.cur = curOf(e);
@@ -593,7 +641,7 @@
       TYPES.map(function (t) { return '<label class="chk"><input type="checkbox" data-gt="' + esc(t) + '"' + (sel.indexOf(t) !== -1 ? " checked" : "") + '> ' + esc(t) + '</label>'; }).join("") +
       '<span class="hint">Conquest is counted in Red Diamonds and is never added to the total.</span></div>' +
       '<p class="hint">Total per player, grouped by admin, for the selected boss types.' +
-      (ctx.mode === "DEF" && rate > 0 ? ' Paid in USD by default: ' + esc(USD_DEFAULT.join(", ")) + '.' : '') + '</p>';
+      ' Pay in is each member\'s payment method.</p>';
     buckets.forEach(function (list, gi) {
       if (!list.length) return;
       var g = POC_GROUPS[gi], key = "payAll:" + g.key, col = isCollapsed(key, false), pkey = "grp:" + g.key;
@@ -614,7 +662,7 @@
           });
           grand[e.cur] += gtot; used[e.cur] = true;
           return '<tr' + (paidOn(w, pkey, e.p.id) ? ' class="paid"' : '') + '><td class="first"><strong>' + esc(e.name) + '</strong>' +
-            (canEdit ? '<button class="ghost small qrbtn' + (state.qrFlags[e.p.id] ? ' has' : '') + '" type="button" data-qr="' + esc(e.p.id) + '">View QR</button>' : '') + '</td><td>' + e.cur + '</td>' +
+            accountBtn(w, e.p) + '</td><td>' + curSelect(w, e.p) + '</td>' +
             cells.map(function (c) { return '<td class="money">' + c + '</td>'; }).join("") +
             (hasPhp ? '<td class="money"><strong>' + fmtMoney(gtot, e.cur) + '</strong></td>' : '') +
             '<td>' + paidBox(w, pkey, g.title, e.p) + '</td></tr>';
@@ -622,7 +670,7 @@
         var multi = used.PHP && used.USD, rdShown = false, foot = "", firstFoot = true;
         ["PHP", "USD"].forEach(function (c) {
           if (!used[c]) return;
-          foot += '<tr><td class="first">Total' + (multi ? ' (' + c + ' players)' : '') + '</td><td></td>' +
+          foot += '<tr><td class="first">Total' + (multi ? ' (' + (c === "USD" ? "USDT" : c) + ' players)' : '') + '</td><td></td>' +
             selIdx.map(function (i) {
               if (results[i].unit === "RD") return '<td class="money">' + (rdShown ? "" : fmtRD(rdSum)) + '</td>';
               return '<td class="money">' + fmtMoney(tot[c][i], c) + '</td>';
@@ -641,10 +689,10 @@
 
   function renderPayTables(w) {
     var ctx = payCtx(w), msgs = [];
-    if (w && ctx.usdMissing) msgs.push(canEdit ? "Enter the USD rate above to see the USD view." : "The USD rate has not been set for this week.");
+    if (w && ctx.usdMissing) msgs.push(canEdit ? "Enter the USDT rate above to see the USDT view." : "The USDT rate has not been set for this week.");
     if (w && ctx.mode === "DEF" && !(ctx.rate > 0)) {
-      msgs.push(canEdit ? "Enter the USD rate above so " + USD_DEFAULT.join(", ") + " are shown in USD. Until then everyone is shown in PHP."
-        : "The USD rate has not been set for this week, so everyone is shown in PHP.");
+      msgs.push(canEdit ? "Enter the USDT rate above so USDT members are shown in USDT. Until then everyone is shown in PHP."
+        : "The USDT rate has not been set for this week, so everyone is shown in PHP.");
     }
     if (canEdit) {
       var miss = missingAdmins();
@@ -744,6 +792,7 @@
     renderPayInputs(w);
     renderPayTables(w);
     renderMove();
+    renderMethods(payWeekKey());
   }
   function renderMove() {
     $("mvBox").hidden = !isOwner;
@@ -788,6 +837,12 @@
     if (!canEdit) return;
     var t = e.target, w = payWeekKey(), cfg = state.payrollCfg, tp, n = parseFloat(t.value);
     if (!(n >= 0)) n = 0;
+    if (t.hasAttribute("data-cur")) {
+      var cid = t.getAttribute("data-cur");
+      state.payCur[cid] = t.value;
+      logc("Payroll", "Payment method for " + playerName(cid) + ": " + t.value);
+      save(); renderPayroll(); return;
+    }
     if (doneRec(w) && (t.id === "payRate" || t.id === "payAutoTop" || t.hasAttribute("data-sales") || t.hasAttribute("data-rank"))) return;
     if (t.id === "payRate") {
       if (!w) return;
@@ -861,7 +916,7 @@
       if (!r.bosses.length && !r.sales) return;
       out.push(q(t) + "," + q(isRD ? "Red Diamonds" : "Sales (PHP)") + "," + q(isRD ? r.sales : (r.sales / 100).toFixed(2)));
       var head = r.hasSpecial ? ["IGN", "Role", "Attendance %", "Eligible", "Sales share (PHP)", "Special %", "Special dividend (PHP)", "Total (PHP)"] : ["IGN", "Attendance %", "Eligible", isRD ? "Share (RD)" : "Share (PHP)"];
-      if (!isRD && rate > 0) head.push("Total (USD)");
+      if (!isRD && rate > 0) head.push("Total (USDT)");
       if (!r.hasSpecial) head.push("Paid");
       out.push(head.map(q).join(","));
       r.rows.forEach(function (x) {
@@ -881,16 +936,16 @@
       var mode = state.payMode;
       out.push(q("All types, total per player by admin"));
       var gh = ["Group", "IGN", "Pay in", "Amount to pay", "Total (PHP)"];
-      if (rate > 0) gh.push("Total (USD)");
+      if (rate > 0) gh.push("Total (USDT)");
       gh.push("Conquest Red Diamonds", "Paid");
       out.push(gh.map(q).join(","));
       names.map(function (nm) {
-        return { nm: nm, grp: groupOf(w, grand[nm].id, nm), usd: mode === "USD" || (mode === "DEF" && rate > 0 && usdDefault(nm)), g: grand[nm] };
+        return { nm: nm, grp: groupOf(w, grand[nm].id, nm), usd: mode === "USD" || (mode === "DEF" && rate > 0 && memberCur(w, grand[nm].id, nm) === "USDT"), g: grand[nm] };
       }).sort(function (a, b) {
         return (a.grp === b.grp ? 0 : (a.grp === POC_GROUPS[0].key ? -1 : 1)) || b.g.php - a.g.php || b.g.rd - a.g.rd || a.nm.localeCompare(b.nm);
       }).forEach(function (r) {
         var amt = r.usd ? (rate > 0 ? (r.g.php / 100 / rate).toFixed(2) : "") : (r.g.php / 100).toFixed(2);
-        var line = [r.grp, r.nm, r.usd && rate > 0 ? "USD" : "PHP", amt, (r.g.php / 100).toFixed(2)];
+        var line = [r.grp, r.nm, r.usd && rate > 0 ? "USDT" : "PHP", amt, (r.g.php / 100).toFixed(2)];
         if (rate > 0) line.push((r.g.php / 100 / rate).toFixed(2));
         line.push(r.g.rd, paidOn(w, "grp:" + r.grp, r.g.id) ? "Yes" : "");
         out.push(line.map(q).join(","));
@@ -1124,7 +1179,7 @@
     var nw = t.type === "checkbox" ? String(t.checked) : t.value;
     if (old === nw) return;
     if (k === "auto") return logc("Payroll", "Top 10 source (" + wl + "): " + (t.checked ? "combat power ranking" : "picked by hand"));
-    if (k === "rate") return logc("Payroll", "USD rate (" + wl + "): " + (old || "empty") + " → " + (nw || "empty"));
+    if (k === "rate") return logc("Payroll", "USDT rate (" + wl + "): " + (old || "empty") + " → " + (nw || "empty"));
     if (k === "min") return logc("Settings", "Minimum attendance: " + old + "% → " + nw + "%");
     if (k.charAt(0) === "s") {
       var tn = TYPES[Number(t.getAttribute("data-sales"))];
@@ -1426,6 +1481,78 @@
     });
   });
 
+  /* ---------- USDT wallets (kept in the admin-only qr collection) ---------- */
+  var wl = { pid: null, token: 0, saved: null };
+  var WL_FORMAT = { TRC20: /^T[1-9A-HJ-NP-Za-km-z]{33}$/, BEP20: /^0x[0-9a-fA-F]{40}$/, ERC20: /^0x[0-9a-fA-F]{40}$/, Polygon: /^0x[0-9a-fA-F]{40}$/ };
+  function closeWallet() { $("wlModal").hidden = true; wl.pid = null; wl.token++; wl.saved = null; $("wlAddr").value = ""; $("wlNet").value = ""; }
+  function wlBusy(b) { $("wlSave").disabled = $("wlAddr").disabled = $("wlNet").disabled = b; }
+  async function openWallet(pid) {
+    if (!canEdit || !cloud || !cloud.ready) return;
+    closeWallet();
+    wl.pid = pid;
+    var token = wl.token, has = !!state.qrFlags["w_" + pid];
+    $("wlTitle").textContent = "USDT wallet: " + playerName(pid);
+    $("wlStatus").textContent = has ? "Loading…" : "No wallet is saved for this member yet.";
+    $("wlDelete").hidden = true; wlBusy(has);
+    $("wlModal").hidden = false;
+    if (!has) return;
+    try {
+      var fs = cloud.fs, snap = await fs.getDoc(fs.doc(cloud.db, "qr", "wallet_" + pid));
+      if (token !== wl.token) return;
+      if (!snap.exists()) throw new Error("not found");
+      wl.saved = snap.data();
+      $("wlNet").value = wl.saved.net; $("wlAddr").value = wl.saved.addr;
+      $("wlStatus").textContent = ""; $("wlDelete").hidden = false; wlBusy(false);
+    } catch (err) {
+      if (token !== wl.token) return;
+      $("wlStatus").textContent = "The saved wallet could not be loaded. Close this and try again."; 
+    }
+  }
+  $("wlSave").addEventListener("click", async function () {
+    var pid = wl.pid, token = wl.token, net = $("wlNet").value, addr = $("wlAddr").value.trim();
+    if (!pid || !canEdit) return;
+    if (!net || !addr) { $("wlStatus").textContent = "Choose a network and enter the address."; return; }
+    if (WL_FORMAT[net] && !WL_FORMAT[net].test(addr)) { $("wlStatus").textContent = "That does not look like a " + net + " address. Check the network and the address."; return; }
+    if (wl.saved && (wl.saved.addr !== addr || wl.saved.net !== net) && !window.confirm("Replace the saved wallet for " + playerName(pid) + "?")) return;
+    wlBusy(true); $("wlStatus").textContent = "Saving…";
+    try {
+      var fs = cloud.fs, rec = { net: net, addr: addr, ts: Date.now() };
+      await fs.setDoc(fs.doc(cloud.db, "qr", "wallet_" + pid), rec);
+      state.qrFlags["w_" + pid] = true; save();
+      logc("Payroll", "Saved the USDT wallet (" + net + ", ends " + addr.slice(-4) + ") for " + playerName(pid));
+      renderPayroll();
+      if (token !== wl.token) return;
+      wl.saved = rec; wlBusy(false); $("wlDelete").hidden = false; $("wlStatus").textContent = "Saved.";
+    } catch (err) {
+      if (token !== wl.token) return;
+      wlBusy(false); $("wlStatus").textContent = "The wallet could not be saved (" + ((err && err.code) || "error") + ").";
+    }
+  });
+  $("wlDelete").addEventListener("click", async function () {
+    var pid = wl.pid;
+    if (!pid || !canEdit || !window.confirm("Delete the saved wallet for " + playerName(pid) + "?")) return;
+    try {
+      await cloud.fs.deleteDoc(cloud.fs.doc(cloud.db, "qr", "wallet_" + pid));
+      delete state.qrFlags["w_" + pid]; save();
+      logc("Payroll", "Deleted the USDT wallet for " + playerName(pid));
+      closeWallet(); renderPayroll();
+    } catch (err) { $("wlStatus").textContent = "The wallet could not be deleted."; }
+  });
+  $("wlCopy").addEventListener("click", function () {
+    var a = $("wlAddr").value.trim();
+    if (!a) return;
+    navigator.clipboard.writeText(a).then(function () { $("wlStatus").textContent = "Copied. Check the first and last characters after pasting."; },
+      function () { $("wlStatus").textContent = "Could not copy. Select the address and copy it yourself."; });
+  });
+  $("wlClose").addEventListener("click", closeWallet);
+  $("wlModal").addEventListener("click", function (e) { if (e.target === $("wlModal")) closeWallet(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("wlModal").hidden) closeWallet(); });
+  $("payroll").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-wallet]");
+    if (b) openWallet(b.getAttribute("data-wallet"));
+  });
+  $("pmSearch").addEventListener("input", function (e) { e.stopPropagation(); renderMethods(payWeekKey()); });
+
   /* ---------- events ---------- */
   $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
   $("cpSection").addEventListener("click", function (e) {
@@ -1562,9 +1689,9 @@
     var d = snap.exists() ? snap.data() : {};
     state.players = d.players || []; state.bosses = d.bosses || [];
     state.weekStart = d.weekStart === undefined ? 1 : d.weekStart;
-    state.payroll = d.payroll || {}; state.payrollCfg = d.payrollCfg || null; state.power = d.power || {}; state.qrFlags = d.qrFlags || {};
+    state.payroll = d.payroll || {}; state.payrollCfg = d.payrollCfg || null; state.power = d.power || {}; state.qrFlags = d.qrFlags || {}; state.payCur = d.payCur || {};
     migrate();
-    lastSent = BM.canon({ payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power, qrFlags: state.qrFlags });
+    lastSent = BM.canon({ payroll: state.payroll, payrollCfg: state.payrollCfg, power: state.power, qrFlags: state.qrFlags, payCur: state.payCur });
     loaded = true;
     renderAll();
   }
