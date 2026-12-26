@@ -1,0 +1,15 @@
+Paste these inside:  match /databases/{database}/documents { ... }
+in Firebase console > Firestore Database > Rules, then click Publish.
+Keep your existing rules.
+
+    match /sales/{id} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.email == "nfs.pdm13@gmail.com";
+    }
+    match /salesCfg/{id} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.email == "nfs.pdm13@gmail.com";
+    }
+    match /saleReceipts/{id} {
+      allow read, write: if request.auth != null && request.auth.token.email == "nfs.pdm13@gmail.com";
+    }

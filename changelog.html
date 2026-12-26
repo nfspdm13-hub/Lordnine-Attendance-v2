@@ -134,7 +134,7 @@
   var CLOUD = BM.configured();
   var $ = function (id) { return document.getElementById(id); };
   var esc = BM.esc;
-  var AREAS = ["Attendance", "Payroll", "Combat power", "Settings", "Screenshots", "System"];
+  var AREAS = ["Attendance", "Payroll", "Combat power", "Settings", "Screenshots", "Sales", "System"];
   var cloud = null, curUser = null, owner = false, unsub = null, rows = [], limitN = 500, area = "all";
 
   function showMsg(t) { $("cloudMsg").textContent = t || ""; $("cloudMsg").hidden = !t; }

@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#09040c">
+<style>
+  :root {
+    --bg: #eceff1; --surface: #ffffff; --ink: #1b2a30; --muted: #5d7077; --line: #cdd6da;
+    --accent: #0f6b7a; --good: #2e7d4f; --mid: #b7791f; --low: #b3392f; --head: #dfe7ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1a1e; --surface: #162a30; --ink: #e6f0f2; --muted: #93aab0; --line: #2a434b;
+      --accent: #4fc3d4; --good: #5cc98a; --mid: #e3b04b; --low: #ef7d72; --head: #1d363e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Georgia, "Times New Roman", serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; }
+  .controls > div { flex: 1 1 260px; display: grid; gap: 6px; align-content: start; }
+  label { font-size: .85rem; color: var(--muted); }
+  input[type=text], input[type=date], input[type=number], textarea, select {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; width: 100%;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 12px; border: 1px solid var(--accent); background: var(--accent); color: #fff; white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { button { color: #06181c; } }
+  button.ghost { background: transparent; color: var(--accent); }
+  button.small { padding: 2px 7px; font-size: .78rem; }
+  input:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar select, .toolbar input[type=text] { width: auto; }
+  .toolbar .grow { flex: 1 1 160px; }
+  .stats { color: var(--muted); font-size: .9rem; margin: 6px 0 10px; }
+  .wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  table { border-collapse: separate; border-spacing: 0; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+  th { background: var(--head); font-weight: normal; vertical-align: bottom; }
+  th.first, td.first { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; border-right: 1px solid var(--line); min-width: 140px; }
+  th.first { background: var(--head); z-index: 2; }
+  tfoot td.first { background: var(--head); }
+  .nm { display: block; font-weight: 600; max-width: 120px; overflow: hidden; text-overflow: ellipsis; margin: 0 auto 4px; }
+  .dt { display: block; font-size: .78rem; color: var(--muted); }
+  td input[type=checkbox] { width: 22px; height: 22px; cursor: pointer; accent-color: var(--accent); }
+  .pct { font-weight: 700; }
+  .good { color: var(--good); } .mid { color: var(--mid); } .low { color: var(--low); }
+  tfoot td { background: var(--head); font-size: .9rem; }
+  .typeblock { margin-bottom: 24px; }
+  .typeblock h2 { font-size: 1.25rem; margin: 0 0 6px; }
+  .typeblock h2 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto; z-index: 50; }
+  .modal[hidden] { display: none; }
+  .modalbox { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: 100%; max-width: 640px; }
+  .modalbox h2 { margin: 0 0 2px; font-size: 1.3rem; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); margin: 10px 0; }
+  .drop.over { border-color: var(--accent); color: var(--ink); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .thumb { position: relative; }
+  .thumb img { height: 90px; display: block; border-radius: 6px; border: 1px solid var(--line); }
+  .thumb button { position: absolute; top: 3px; right: 3px; padding: 0 6px; line-height: 1.5; background: var(--surface); }
+  .shotfig { margin: 0 0 18px; }
+  .shotfig figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: .9rem; }
+  .shotfig img { display: block; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+  #preview { max-width: 100%; max-height: 220px; display: block; margin: 8px auto; border-radius: 6px; border: 1px solid var(--line); }
+  .mrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .mrow input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: .85rem; }
+  .group h3 { font-size: 1rem; margin: 14px 0 4px; }
+  .mActions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .authbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -8px 0 14px; font-size: .9rem; color: var(--muted); }
+  .authbar[hidden] { display: none; }
+  .yes { color: var(--good); font-weight: 700; font-size: 1.15rem; }
+  .no { color: var(--muted); }
+  body.readonly .adminonly { display: none !important; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); }
+  .rankgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .rankgrid label.sel { display: grid; gap: 2px; }
+  td.money, th.money { text-align: right; font-variant-numeric: tabular-nums; }
+  #payroll h2 { margin: 0 0 4px; font-size: 1.25rem; }
+  .paytype { margin: 20px 0; }
+  .paytype h3 { font-size: 1.1rem; margin: 0 0 6px; }
+  .paytype h3 .meta { font-size: .85rem; font-weight: normal; color: var(--muted); margin-left: 8px; }
+  .tg { margin-right: 8px; padding: 0 9px; min-width: 30px; }
+  h2 .tg, h3 .tg { font-size: .9rem; vertical-align: middle; }
+  .money-input { text-align: right; }
+  .flagwarn { color: var(--mid, #d6a24a); }
+  .flagerr { color: var(--low); }
+  tr.cutoff td { border-top: 2px solid var(--accent); }
+  tr.paid td { opacity: .65; }
+  .qrbtn { margin-left: 8px; padding: 1px 9px; font-size: .78rem; }
+  .qrbtn.has { border-color: var(--accent); color: var(--accent); }
+  .released { border-color: var(--good); }
+  .released b { color: var(--good); }
+  .rbtn { margin-left: 8px; }
+  .mv { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .mv select { width: auto; }
+  #mvList { max-height: 360px; overflow: auto; }
+  [hidden] { display: none !important; }
+  /* Background image: one dark theme so text stays readable over it */
+  :root { --bg: #0f1a1e; --surface: #162a30; --ink: #e6f0f2; --muted: #b4c8cd; --line: #2a434b;
+    --accent: #4fc3d4; --good: #5cc98a; --mid: #e3b04b; --low: #ef7d72; --head: #1d363e; color-scheme: dark; }
+  button { color: #06181c; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(rgba(8,16,20,.68), rgba(8,16,20,.68)), url("background.jpg") center / cover no-repeat; }
+  .weekblock { margin: 0 0 26px; }
+  .weekblock h2 { font-size: 1.25rem; margin: 0 0 6px; }
+  .st { display: inline-block; padding: 1px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: .82rem; }
+  .st.on { color: var(--accent); } .st.prog { color: var(--mid); } .st.done { color: var(--good); }
+  td.name { white-space: normal; min-width: 180px; text-align: left; overflow-wrap: anywhere; }
+  .form { display: grid; gap: 4px; margin-top: 8px; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; margin: 0 6px 6px 0; border: 1px solid var(--line); border-radius: 999px; }
+  .addrow { display: flex; gap: 8px; max-width: 420px; }
+  #rcImg { display: block; max-width: 100%; max-height: 55vh; margin: 8px auto; background: #fff; }
+  .filterbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; padding: 10px 12px; margin: 8px 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .fld { display: grid; gap: 3px; }
+  .fld label { font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .fld select, .fld input { width: auto; min-width: 0; padding: 6px 9px; }
+  .fld.grow { flex: 1 1 170px; }
+  .fld.grow input { width: 100%; }
+  .chk { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding-bottom: 7px; color: var(--ink); }
+  .fsp { flex: 1 1 0; }
+  .actionbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; }
+  .agroup { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .agroup button { padding: 6px 11px; }
+  @media (max-width: 600px) { td.name { min-width: 110px; } th, td { padding: 7px 6px; font-size: .85rem; } .fld { flex: 1 1 100%; } .fld select { width: 100%; } .st { white-space: normal; } }
+</style>
+</head>
+<body class="readonly">
+<main>
+  <h1>Sales</h1>
+  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button> <button class="ghost" id="payLink" type="button">Payroll and combat power</button></p>
+  <div class="authbar" id="authbar" hidden></div>
+  <p class="hint" id="cloudMsg" role="status" hidden></p>
+
+  <div class="filterbar" role="group" aria-label="Filters">
+    <div class="fld"><label for="fWeek">Week</label><select id="fWeek"></select></div>
+    <div class="fld"><label for="fSale">Sale type</label><select id="fSale"><option value="">All</option></select></div>
+    <div class="fld"><label for="fStatus">Status</label><select id="fStatus"><option value="">All</option></select></div>
+    <div class="fld grow"><label for="q">Search</label><input id="q" type="text" placeholder="Search item name or type"></div>
+    <span class="fsp"></span>
+    <button class="ghost small" id="csvBtn" type="button">Export CSV</button>
+  </div>
+  <div class="actionbar adminonly">
+    <div class="agroup"><button id="addBtn" type="button">Add item</button></div>
+  </div>
+  <details class="panel adminonly">
+    <summary>Item types (add or remove)</summary>
+    <div id="typeChips" style="margin:10px 0 4px"></div>
+    <div class="addrow"><input id="newType" type="text" maxlength="40" placeholder="New item type" aria-label="New item type"><button id="addType" type="button">Add</button></div>
+    <p class="hint">Removing a type only takes it out of the dropdown. Items already saved keep it.</p>
+  </details>
+
+  <div id="list"></div>
+  <p class="stats">Totals count Settlement in Progress and Settled. El Sera and Rift are totalled separately.</p>
+</main>
+
+<div class="modal" id="itemModal" hidden role="dialog" aria-modal="true" aria-labelledby="itemTitle">
+  <div class="modalbox">
+    <h2 id="itemTitle">Add item</h2>
+    <form id="itemForm" class="form" novalidate>
+      <label for="iWeek">Attendance week</label><select id="iWeek"></select>
+      <label for="iName">Item name</label><input id="iName" type="text" maxlength="100" autocomplete="off">
+      <label for="iType">Item type</label><select id="iType"></select>
+      <label for="iSale">Sale type</label><select id="iSale"></select>
+      <label for="iStatus">Status</label><select id="iStatus"></select>
+      <label for="iAmount">Amount settled (USDT)</label><input id="iAmount" type="number" min="0" step="any" inputmode="decimal">
+      <label for="iFile">Receipt screenshot (optional, only you can see it). You can also paste it with Ctrl+V.</label>
+      <input id="iFile" type="file" accept="image/*">
+      <img id="iPreview" alt="Receipt to be saved" hidden style="max-height:160px;max-width:100%;justify-self:start">
+      <p class="stats" id="iMsg" role="status"></p>
+      <div class="mActions"><button class="ghost" id="iCancel" type="button">Cancel</button><button id="iSave" type="submit">Save</button></div>
+    </form>
+  </div>
+</div>
+<div class="modal" id="rcModal" hidden role="dialog" aria-modal="true" aria-labelledby="rcTitle">
+  <div class="modalbox">
+    <h2 id="rcTitle">Receipt</h2>
+    <p class="stats" id="rcStatus" role="status"></p>
+    <img id="rcImg" alt="Sale receipt" hidden>
+    <div class="mActions"><button class="ghost" id="rcDelete" type="button">Delete receipt</button><button class="ghost" id="rcClose" type="button">Close</button></div>
+  </div>
+</div>
+<script src="shared.js"></script>
+<script>if (!window.BM) { document.write('<p style="padding:16px;color:#e06c6c;font-size:1.1rem">This page needs <b>shared.js</b> in the same folder.</p>'); }</script>
+<script>
+(function () {
+  var SALE_TYPES = ["El Sera", "Rift"];
+  var STATUSES = ["On Sale", "Settlement in Progress", "Settled"];
+  var CLS = { "On Sale": "on", "Settlement in Progress": "prog", "Settled": "done" };
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = BM.esc;
+  var state = { bosses: [], weekStart: 1 }, sales = [], itemTypes = [];
+  var cloud = null, user = null, owner = false, salesLoaded = false, typesLoaded = false;
+  var editing = null, pending = null, pendingUrl = null, rcId = null;
+
+  function showMsg(t) { $("cloudMsg").textContent = t || ""; $("cloudMsg").hidden = !t; }
+  function errText(err) {
+    return err && err.code === "permission-denied"
+      ? "The database refused it. Publish the new sales rules in Firestore first."
+      : "Something went wrong (" + ((err && err.code) || (err && err.message) || "error") + ").";
+  }
+  function log(text) { if (owner && user) BM.log(cloud, user, "Sales", text, "sales"); }
+  function weekOf(d) { return BM.weekOf(state, d); }
+  function weekLabel(k) { return BM.weekLabel(state, k); }
+  function money(n) { return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function counted(s) { return s.status !== "On Sale" ? Math.round((Number(s.amount) || 0) * 100) : 0; }
+  function options(list, value, label) {
+    return list.map(function (v) { return '<option value="' + esc(v) + '"' + (v === value ? " selected" : "") + '>' + esc(label ? label(v) : v) + '</option>'; }).join("");
+  }
+  /* attendance weeks, the current week, and any week that already has a sale; newest first */
+  function allWeeks() {
+    var seen = {};
+    BM.weekKeys(state).forEach(function (k) { if (k !== "nodate") seen[k] = true; });
+    sales.forEach(function (s) { seen[weekOf(s.week)] = true; });
+    seen[weekOf(BM.iso(new Date()))] = true;
+    return Object.keys(seen).sort().reverse();
+  }
+  function filtered() {
+    var w = $("fWeek").value, st = $("fSale").value, s = $("fStatus").value, q = $("q").value.trim().toLowerCase();
+    return sales.filter(function (x) {
+      return (!w || weekOf(x.week) === w) && (!st || x.saleType === st) && (!s || x.status === s) &&
+        (!q || (x.name + " " + x.itemType).toLowerCase().indexOf(q) !== -1);
+    }).sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
+  }
+
+  function table(rows) {
+    var total = rows.reduce(function (a, s) { return a + counted(s); }, 0);
+    return '<div class="wrap"><table><thead><tr><th class="left" style="text-align:left">Item Name</th><th>Item Type</th><th>Status</th><th class="money">Amount (USDT)</th>' +
+      (owner ? '<th>Receipt</th><th></th>' : '') + '</tr></thead><tbody>' +
+      rows.map(function (s) {
+        return '<tr><td class="name">' + esc(s.name) + '</td><td>' + esc(s.itemType) + '</td><td><span class="st ' + (CLS[s.status] || "on") + '">' + esc(s.status) + '</span></td>' +
+          '<td class="money">' + (s.status === "On Sale" ? "–" : money(s.amount)) + '</td>' +
+          (owner ? '<td>' + (s.hasReceipt ? '<button class="ghost small" type="button" data-rc="' + esc(s.id) + '">View</button>' : '–') + '</td>' +
+            '<td><button class="ghost small" type="button" data-edit="' + esc(s.id) + '">Edit</button> <button class="ghost small" type="button" data-del="' + esc(s.id) + '" aria-label="Delete ' + esc(s.name) + '">✕</button></td>' : '') + '</tr>';
+      }).join("") +
+      '</tbody><tfoot><tr><td class="name">Total</td><td></td><td></td><td class="money"><strong>' + money(total / 100) + '</strong></td>' + (owner ? '<td></td><td></td>' : '') + '</tr></tfoot></table></div>';
+  }
+
+  function render() {
+    var weeks = allWeeks(), sel = $("fWeek").value;
+    $("fWeek").innerHTML = '<option value="">All weeks</option>' + options(weeks, sel, weekLabel);
+    var list = filtered();
+    var html = weeks.map(function (w) {
+      var rows = list.filter(function (s) { return weekOf(s.week) === w; });
+      if (!rows.length) return "";
+      return '<section class="weekblock"><h2>' + esc(weekLabel(w)) + '</h2>' + SALE_TYPES.map(function (t) {
+        var r = rows.filter(function (s) { return s.saleType === t; });
+        if (!r.length) return "";
+        return '<section class="paytype"><h3>' + esc(t) + '<span class="meta">' + r.length + (r.length === 1 ? " item" : " items") + '</span></h3>' + table(r) + '</section>';
+      }).join("") + '</section>';
+    }).join("");
+    $("list").innerHTML = html || '<div class="wrap"><div class="empty">' + (!salesLoaded ? "Loading sales…" : sales.length ? "No items match these filters." : "No sales have been added yet.") + '</div></div>';
+    $("typeChips").innerHTML = itemTypes.length ? itemTypes.map(function (t) {
+      return '<span class="chip">' + esc(t) + ' <button class="ghost small" type="button" data-rmtype="' + esc(t) + '" aria-label="Remove ' + esc(t) + '">✕</button></span>';
+    }).join("") : '<span class="hint">No item types yet. Add your first one below.</span>';
+  }
+
+  /* ---------- item types ---------- */
+  function saveTypes(next) {
+    return cloud.fs.setDoc(cloud.fs.doc(cloud.db, "salesCfg", "main"), { itemTypes: next });
+  }
+  function addType() {
+    var name = $("newType").value.trim();
+    if (!owner || !name) return;
+    if (!typesLoaded) { showMsg("The item types are still loading, or the sales rules are not published yet."); return; }
+    if (itemTypes.some(function (t) { return t.toLowerCase() === name.toLowerCase(); })) { showMsg("That item type is already in the list."); return; }
+    saveTypes(itemTypes.concat(name)).then(function () { $("newType").value = ""; showMsg(""); log("Added item type " + name); })
+      .catch(function (err) { showMsg(errText(err)); });
+  }
+  $("addType").addEventListener("click", addType);
+  $("newType").addEventListener("keydown", function (e) { if (e.key === "Enter") addType(); });
+  $("typeChips").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-rmtype]");
+    if (!b || !owner) return;
+    var name = b.getAttribute("data-rmtype");
+    if (!window.confirm("Remove the item type \"" + name + "\"?")) return;
+    saveTypes(itemTypes.filter(function (t) { return t !== name; })).then(function () { log("Removed item type " + name); })
+      .catch(function (err) { showMsg(errText(err)); });
+  });
+
+  /* ---------- add / edit ---------- */
+  function clearPending() {
+    if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+    pending = null; pendingUrl = null; $("iFile").value = ""; $("iPreview").hidden = true; $("iPreview").removeAttribute("src");
+  }
+  function choose(file) {
+    if (!file || !/^image\//.test(file.type)) { $("iMsg").textContent = "Please choose an image file."; return; }
+    clearPending(); pending = file; pendingUrl = URL.createObjectURL(file);
+    $("iPreview").src = pendingUrl; $("iPreview").hidden = false; $("iMsg").textContent = "";
+  }
+  function syncAmount() {
+    var on = $("iStatus").value === "On Sale";
+    $("iAmount").disabled = on;
+    if (on) $("iAmount").value = "";
+    $("iAmount").placeholder = on ? "Not needed while On Sale" : "Required";
+  }
+  function openItem(id) {
+    if (!owner) return;
+    if (!salesLoaded || !typesLoaded) { showMsg("The sales data is still loading, or the sales rules are not published yet."); return; }
+    var s = id ? sales.filter(function (x) { return x.id === id; })[0] : null;
+    if (!s && !itemTypes.length) { window.alert("Add at least one item type first, under \"Item types\"."); return; }
+    editing = s; clearPending();
+    var types = itemTypes.slice();
+    if (s && types.indexOf(s.itemType) === -1) types.push(s.itemType);
+    $("itemTitle").textContent = s ? "Edit item" : "Add item";
+    $("iWeek").innerHTML = options(allWeeks(), s ? weekOf(s.week) : ($("fWeek").value || weekOf(BM.iso(new Date()))), weekLabel);
+    $("iName").value = s ? s.name : "";
+    $("iType").innerHTML = options(types, s ? s.itemType : types[0]);
+    $("iSale").innerHTML = options(SALE_TYPES, s ? s.saleType : SALE_TYPES[0]);
+    $("iStatus").innerHTML = options(STATUSES, s ? s.status : STATUSES[0]);
+    $("iAmount").value = s && s.status !== "On Sale" ? s.amount : "";
+    syncAmount();
+    $("iMsg").textContent = s && s.hasReceipt ? "A receipt is saved. Choosing a new one replaces it." : "";
+    $("iSave").disabled = false; $("itemModal").hidden = false; $("iName").focus();
+  }
+  function closeItem() { $("itemModal").hidden = true; editing = null; clearPending(); }
+
+  function compress(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), q = 0.85, out = "";
+        for (var i = 0; i < 10; i++) {
+          var c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL("image/jpeg", q);
+          if (out.length <= 700000) break;
+          if (q > 0.55) q -= 0.1; else scale *= 0.8;
+        }
+        URL.revokeObjectURL(url);
+        if (out.length > 900000) reject(new Error("The image is too large even after shrinking.")); else resolve(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("That image could not be opened.")); };
+      img.src = url;
+    });
+  }
+
+  $("itemForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    if (!owner || $("iSave").disabled) return;
+    var name = $("iName").value.trim(), status = $("iStatus").value, amount = null;
+    if (!name) { $("iMsg").textContent = "Enter the item name."; $("iName").focus(); return; }
+    if (status !== "On Sale") {
+      amount = Math.round(Number($("iAmount").value) * 100) / 100;
+      if (!(amount > 0)) { $("iMsg").textContent = "Enter the amount in USDT. It is required for " + status + "."; $("iAmount").focus(); return; }
+    }
+    var old = editing, fs = cloud.fs, file = pending;
+    var ref = old ? fs.doc(cloud.db, "sales", old.id) : fs.doc(fs.collection(cloud.db, "sales"));
+    var rec = { name: name, itemType: $("iType").value, saleType: $("iSale").value, status: status, amount: amount,
+      week: $("iWeek").value, hasReceipt: !!(file || (old && old.hasReceipt)), created: (old && old.created) || Date.now(), updated: Date.now() };
+    $("iSave").disabled = true; $("iMsg").textContent = "Saving…";
+    try {
+      var batch = fs.writeBatch(cloud.db);
+      if (file) batch.set(fs.doc(cloud.db, "saleReceipts", ref.id), { img: await compress(file) });
+      batch.set(ref, rec);
+      await batch.commit();
+      log((old ? "Edited " : "Added ") + rec.saleType + " item \"" + name + "\" (" + status + (amount ? ", " + money(amount) + " USDT" : "") + ", " + weekLabel(rec.week) + ")");
+      showMsg(""); closeItem();
+    } catch (err) {
+      $("iSave").disabled = false;
+      $("iMsg").textContent = err && err.code ? errText(err) : (err && err.message) || "The item could not be saved.";
+    }
+  });
+  $("addBtn").addEventListener("click", function () { openItem(null); });
+  $("iStatus").addEventListener("change", syncAmount);
+  $("iCancel").addEventListener("click", closeItem);
+  $("iFile").addEventListener("change", function (e) { if (e.target.files[0]) choose(e.target.files[0]); });
+  document.addEventListener("paste", function (e) {
+    if ($("itemModal").hidden) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) if (items[i].type.indexOf("image") === 0) { e.preventDefault(); choose(items[i].getAsFile()); return; }
+  });
+
+  /* ---------- receipts (owner only, also enforced by the database rules) ---------- */
+  function closeReceipt() { $("rcModal").hidden = true; rcId = null; $("rcImg").removeAttribute("src"); $("rcImg").hidden = true; }
+  async function openReceipt(id) {
+    var s = sales.filter(function (x) { return x.id === id; })[0];
+    if (!owner || !s) return;
+    closeReceipt(); rcId = id;
+    $("rcTitle").textContent = "Receipt: " + s.name; $("rcStatus").textContent = "Loading…"; $("rcModal").hidden = false;
+    try {
+      var snap = await cloud.fs.getDoc(cloud.fs.doc(cloud.db, "saleReceipts", id));
+      if (rcId !== id) return;
+      if (!snap.exists()) { $("rcStatus").textContent = "The receipt was not found."; return; }
+      $("rcImg").src = snap.data().img; $("rcImg").hidden = false; $("rcStatus").textContent = "";
+    } catch (err) { if (rcId === id) $("rcStatus").textContent = errText(err); }
+  }
+  $("rcClose").addEventListener("click", closeReceipt);
+  $("rcDelete").addEventListener("click", async function () {
+    var id = rcId, s = sales.filter(function (x) { return x.id === id; })[0];
+    if (!owner || !s || !window.confirm("Delete this receipt?")) return;
+    try {
+      var fs = cloud.fs, batch = fs.writeBatch(cloud.db);
+      batch.delete(fs.doc(cloud.db, "saleReceipts", id));
+      batch.update(fs.doc(cloud.db, "sales", id), { hasReceipt: false });
+      await batch.commit();
+      log("Deleted the receipt for \"" + s.name + "\""); closeReceipt();
+    } catch (err) { $("rcStatus").textContent = errText(err); }
+  });
+
+  $("list").addEventListener("click", async function (e) {
+    var b = e.target.closest("button");
+    if (!b || !owner) return;
+    if (b.hasAttribute("data-rc")) return openReceipt(b.getAttribute("data-rc"));
+    if (b.hasAttribute("data-edit")) return openItem(b.getAttribute("data-edit"));
+    var id = b.getAttribute("data-del"), s = sales.filter(function (x) { return x.id === id; })[0];
+    if (!s || !window.confirm("Delete \"" + s.name + "\" and its receipt?")) return;
+    try {
+      var fs = cloud.fs, batch = fs.writeBatch(cloud.db);
+      batch.delete(fs.doc(cloud.db, "sales", id));
+      batch.delete(fs.doc(cloud.db, "saleReceipts", id));
+      await batch.commit();
+      log("Deleted " + s.saleType + " item \"" + s.name + "\"");
+    } catch (err) { showMsg(errText(err)); }
+  });
+
+  $("csvBtn").addEventListener("click", function () {
+    var q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+    var out = [["Week", "Sale Type", "Item Name", "Item Type", "Status", "Amount (USDT)"].map(q).join(",")];
+    filtered().sort(function (a, b) { return weekOf(b.week).localeCompare(weekOf(a.week)) || a.saleType.localeCompare(b.saleType); }).forEach(function (s) {
+      out.push([weekLabel(weekOf(s.week)), s.saleType, s.name, s.itemType, s.status, s.status === "On Sale" ? "" : Number(s.amount).toFixed(2)].map(q).join(","));
+    });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + out.join("\r\n")], { type: "text/csv" }));
+    a.download = "sales.csv"; document.body.appendChild(a); a.click(); a.remove();
+  });
+  ["fWeek", "fSale", "fStatus"].forEach(function (id) { $(id).addEventListener("change", render); });
+  $("q").addEventListener("input", render);
+  $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
+  $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (!$("itemModal").hidden) closeItem(); if (!$("rcModal").hidden) closeReceipt(); } });
+
+  /* ---------- sign-in and data ---------- */
+  function updateAuth() {
+    document.body.classList.toggle("readonly", !owner);
+    var bar = $("authbar");
+    if (!BM.configured()) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = user
+      ? '<span>' + (owner ? "Owner" : "Signed in (view only)") + ': ' + esc(user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Owner sign in</button>';
+  }
+  $("authbar").addEventListener("click", function (e) {
+    if (!cloud || !cloud.ready) { showMsg("Still connecting. Try again in a moment."); return; }
+    if (e.target.id === "signInBtn") BM.signIn(cloud, function (err) { showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + "."); });
+    if (e.target.id === "signOutBtn") BM.signOut(cloud);
+  });
+  function onRoster(snap) {
+    var d = snap.exists() ? snap.data() : {};
+    state.bosses = d.bosses || [];
+    state.weekStart = d.weekStart === undefined ? 1 : d.weekStart;
+    render();
+  }
+  function onAuth(u) {
+    user = u; owner = !!u && BM.isOwner(u.email);
+    if (!owner) { closeItem(); closeReceipt(); }
+    updateAuth(); render();
+  }
+  function onError() { showMsg("Could not load from the online database. Check your connection."); }
+
+  $("fSale").innerHTML += options(SALE_TYPES);
+  $("fStatus").innerHTML += options(STATUSES);
+  updateAuth(); render();
+  if (!BM.configured()) showMsg("The online setup is missing, so this page cannot load the data.");
+  else BM.connect({ onRoster: onRoster, onAuth: onAuth, onError: onError }).then(function (c) {
+    cloud = c;
+    if (!c.ready) return;
+    c.fs.onSnapshot(c.fs.collection(c.db, "sales"), function (snap) {
+      sales = []; snap.forEach(function (d) { var x = d.data(); x.id = d.id; sales.push(x); });
+      salesLoaded = true; render();
+    }, function (err) { showMsg(errText(err)); });
+    c.fs.onSnapshot(c.fs.doc(c.db, "salesCfg", "main"), function (snap) {
+      itemTypes = (snap.exists() && snap.data().itemTypes) || [];
+      typesLoaded = true; render();
+    }, function (err) { showMsg(errText(err)); });
+  });
+})();
+</script>
+</body>
+</html>
