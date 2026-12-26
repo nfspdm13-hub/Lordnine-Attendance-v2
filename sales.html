@@ -114,7 +114,8 @@
   .weekblock { margin: 0 0 26px; }
   .weekblock h2 { font-size: 1.25rem; margin: 0 0 6px; }
   .st { display: inline-block; padding: 1px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: .82rem; }
-  .st.on { color: var(--accent); } .st.prog { color: var(--mid); } .st.done { color: var(--good); }
+  .st.on { color: var(--accent); } .st.prog { color: var(--mid); } .st.done { color: var(--good); } .st.moved { color: var(--muted); white-space: normal; }
+  .from { display: block; color: var(--muted); font-size: .8rem; }
   td.name { white-space: normal; min-width: 180px; text-align: left; overflow-wrap: anywhere; }
   .form { display: grid; gap: 4px; margin-top: 8px; }
   .chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; margin: 0 6px 6px 0; border: 1px solid var(--line); border-radius: 999px; }
@@ -196,9 +197,11 @@
   var SALE_TYPES = ["El Sera", "Rift"];
   var STATUSES = ["On Sale", "Settlement in Progress", "Settled"];
   var CLS = { "On Sale": "on", "Settlement in Progress": "prog", "Settled": "done" };
+  var MOVED = "Transferred";
   var $ = function (id) { return document.getElementById(id); };
   var esc = BM.esc;
   var state = { bosses: [], weekStart: 1 }, sales = [], itemTypes = [];
+  var moving = {};
   var cloud = null, user = null, owner = false, salesLoaded = false, typesLoaded = false;
   var editing = null, pending = null, pendingUrl = null, rcId = null;
 
@@ -227,9 +230,56 @@
   function filtered() {
     var w = $("fWeek").value, st = $("fSale").value, s = $("fStatus").value, q = $("q").value.trim().toLowerCase();
     return sales.filter(function (x) {
-      return (!w || weekOf(x.week) === w) && (!st || x.saleType === st) && (!s || x.status === s) &&
+      return (!w || weekOf(x.week) === w) && (!st || x.saleType === st) && (!s || (s === MOVED ? !!x.transferredTo : !x.transferredTo && x.status === s)) &&
         (!q || (x.name + " " + x.itemType).toLowerCase().indexOf(q) !== -1);
     }).sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
+  }
+
+  function statusText(s) { return s.transferredTo ? "Transferred to the following week" : s.status; }
+  function byId(id) { return sales.filter(function (x) { return x.id === id; })[0]; }
+  function nextWeek(k) { var d = new Date(k + "T00:00"); d.setDate(d.getDate() + 7); return BM.iso(d); }
+
+  /* the original stays in its week, marked as transferred; a copy goes on sale in the following week */
+  async function transfer(id) {
+    var s = byId(id);
+    if (!s || s.transferredTo || s.status !== "On Sale" || moving[id]) return;
+    var week = nextWeek(weekOf(s.week));
+    if (!window.confirm("Transfer \"" + s.name + "\" to the " + weekLabel(week) + "?")) return;
+    moving[id] = true;
+    try {
+      var fs = cloud.fs, batch = fs.writeBatch(cloud.db), ref = fs.doc(fs.collection(cloud.db, "sales"));
+      batch.set(ref, { name: s.name, itemType: s.itemType, saleType: s.saleType, status: "On Sale", amount: null, week: week,
+        hasReceipt: false, transferredFrom: id, created: Date.now(), updated: Date.now() });
+      batch.update(fs.doc(cloud.db, "sales", id), { transferredTo: ref.id, updated: Date.now() });
+      await batch.commit();
+      log("Transferred " + s.saleType + " item \"" + s.name + "\" to the " + weekLabel(week));
+      showMsg("");
+    } catch (err) { showMsg(errText(err)); }
+    delete moving[id];
+  }
+  /* removes the copy, unless it has since been sold or moved on */
+  async function undoTransfer(id) {
+    var s = byId(id);
+    if (!s || !s.transferredTo || moving[id]) return;
+    var copy = byId(s.transferredTo);
+    if (copy && (copy.status !== "On Sale" || copy.transferredTo)) {
+      window.alert("The item in the following week has already been updated or transferred again. Undo or change that entry first.");
+      return;
+    }
+    if (!window.confirm("Undo the transfer of \"" + s.name + "\"? The entry in the following week will be removed.")) return;
+    moving[id] = true;
+    try {
+      var fs = cloud.fs, batch = fs.writeBatch(cloud.db);
+      if (copy) {
+        batch.delete(fs.doc(cloud.db, "sales", copy.id));
+        batch.delete(fs.doc(cloud.db, "saleReceipts", copy.id));
+      }
+      batch.update(fs.doc(cloud.db, "sales", id), { transferredTo: null, updated: Date.now() });
+      await batch.commit();
+      log("Undid the transfer of " + s.saleType + " item \"" + s.name + "\"");
+      showMsg("");
+    } catch (err) { showMsg(errText(err)); }
+    delete moving[id];
   }
 
   function table(rows) {
@@ -237,10 +287,13 @@
     return '<div class="wrap"><table><thead><tr><th class="left" style="text-align:left">Item Name</th><th>Item Type</th><th>Status</th><th class="money">Amount (USDT)</th>' +
       (owner ? '<th>Receipt</th><th></th>' : '') + '</tr></thead><tbody>' +
       rows.map(function (s) {
-        return '<tr><td class="name">' + esc(s.name) + '</td><td>' + esc(s.itemType) + '</td><td><span class="st ' + (CLS[s.status] || "on") + '">' + esc(s.status) + '</span></td>' +
+        var moved = !!s.transferredTo;
+        return '<tr><td class="name">' + esc(s.name) + (s.transferredFrom ? '<span class="from">From a previous week</span>' : '') + '</td><td>' + esc(s.itemType) + '</td><td><span class="st ' + (moved ? "moved" : CLS[s.status] || "on") + '">' + esc(statusText(s)) + '</span></td>' +
           '<td class="money">' + (s.status === "On Sale" ? "–" : money(s.amount)) + '</td>' +
           (owner ? '<td>' + (s.hasReceipt ? '<button class="ghost small" type="button" data-rc="' + esc(s.id) + '">View</button>' : '–') + '</td>' +
-            '<td><button class="ghost small" type="button" data-edit="' + esc(s.id) + '">Edit</button> <button class="ghost small" type="button" data-del="' + esc(s.id) + '" aria-label="Delete ' + esc(s.name) + '">✕</button></td>' : '') + '</tr>';
+            '<td>' + (moved ? '<button class="ghost small" type="button" data-undo="' + esc(s.id) + '">Undo transfer</button> '
+              : (s.status === "On Sale" ? '<button class="ghost small" type="button" data-move="' + esc(s.id) + '">Transfer to next week</button> ' : '') +
+                '<button class="ghost small" type="button" data-edit="' + esc(s.id) + '">Edit</button> ') + '<button class="ghost small" type="button" data-del="' + esc(s.id) + '" aria-label="Delete ' + esc(s.name) + '">✕</button></td>' : '') + '</tr>';
       }).join("") +
       '</tbody><tfoot><tr><td class="name">Total</td><td></td><td></td><td class="money"><strong>' + money(total / 100) + '</strong></td>' + (owner ? '<td></td><td></td>' : '') + '</tr></tfoot></table></div>';
   }
@@ -358,6 +411,7 @@
     var ref = old ? fs.doc(cloud.db, "sales", old.id) : fs.doc(fs.collection(cloud.db, "sales"));
     var rec = { name: name, itemType: $("iType").value, saleType: $("iSale").value, status: status, amount: amount,
       week: $("iWeek").value, hasReceipt: !!(file || (old && old.hasReceipt)), created: (old && old.created) || Date.now(), updated: Date.now() };
+    if (old && old.transferredFrom) rec.transferredFrom = old.transferredFrom;
     $("iSave").disabled = true; $("iMsg").textContent = "Saving…";
     try {
       var batch = fs.writeBatch(cloud.db);
@@ -412,6 +466,8 @@
     var b = e.target.closest("button");
     if (!b || !owner) return;
     if (b.hasAttribute("data-rc")) return openReceipt(b.getAttribute("data-rc"));
+    if (b.hasAttribute("data-move")) return transfer(b.getAttribute("data-move"));
+    if (b.hasAttribute("data-undo")) return undoTransfer(b.getAttribute("data-undo"));
     if (b.hasAttribute("data-edit")) return openItem(b.getAttribute("data-edit"));
     var id = b.getAttribute("data-del"), s = sales.filter(function (x) { return x.id === id; })[0];
     if (!s || !window.confirm("Delete \"" + s.name + "\" and its receipt?")) return;
@@ -419,6 +475,8 @@
       var fs = cloud.fs, batch = fs.writeBatch(cloud.db);
       batch.delete(fs.doc(cloud.db, "sales", id));
       batch.delete(fs.doc(cloud.db, "saleReceipts", id));
+      var from = s.transferredFrom && byId(s.transferredFrom);
+      if (from && from.transferredTo === id) batch.update(fs.doc(cloud.db, "sales", from.id), { transferredTo: null });
       await batch.commit();
       log("Deleted " + s.saleType + " item \"" + s.name + "\"");
     } catch (err) { showMsg(errText(err)); }
@@ -428,7 +486,7 @@
     var q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
     var out = [["Week", "Sale Type", "Item Name", "Item Type", "Status", "Amount (USDT)"].map(q).join(",")];
     filtered().sort(function (a, b) { return weekOf(b.week).localeCompare(weekOf(a.week)) || a.saleType.localeCompare(b.saleType); }).forEach(function (s) {
-      out.push([weekLabel(weekOf(s.week)), s.saleType, s.name, s.itemType, s.status, s.status === "On Sale" ? "" : Number(s.amount).toFixed(2)].map(q).join(","));
+      out.push([weekLabel(weekOf(s.week)), s.saleType, s.name, s.itemType, statusText(s), s.status === "On Sale" ? "" : Number(s.amount).toFixed(2)].map(q).join(","));
     });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + out.join("\r\n")], { type: "text/csv" }));
@@ -469,7 +527,7 @@
   function onError() { showMsg("Could not load from the online database. Check your connection."); }
 
   $("fSale").innerHTML += options(SALE_TYPES);
-  $("fStatus").innerHTML += options(STATUSES);
+  $("fStatus").innerHTML += options(STATUSES.concat(MOVED));
   updateAuth(); render();
   if (!BM.configured()) showMsg("The online setup is missing, so this page cannot load the data.");
   else BM.connect({ onRoster: onRoster, onAuth: onAuth, onError: onError }).then(function (c) {
