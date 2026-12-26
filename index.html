@@ -199,6 +199,7 @@
   <div class="actionbar">
     <div class="agroup" role="group" aria-label="Pages and lock">
       <button id="payLink" type="button">Payroll and combat power →</button>
+      <button class="ghost" id="salesLink" type="button">Sales →</button>
       <button class="ghost adminonly" id="lockBtn" type="button">Lock attendance</button>
       <button class="ghost" id="logLink" type="button" hidden>Changelog</button>
     </div>
@@ -733,6 +734,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     save(); render();
   }
   $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
+  $("salesLink").addEventListener("click", function () { window.location.href = "sales.html"; });
   $("logLink").addEventListener("click", function () { window.location.href = "changelog.html"; });
   $("collapseAll").addEventListener("click", function () { setAllCollapsed(true); });
   $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });

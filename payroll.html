@@ -112,7 +112,7 @@
 <body>
 <main>
   <h1>Payroll and Combat Power</h1>
-  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button></p>
+  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button> <button class="ghost" id="salesLink" type="button">Sales</button></p>
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
 
@@ -1561,6 +1561,7 @@
 
   /* ---------- events ---------- */
   $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
+  $("salesLink").addEventListener("click", function () { window.location.href = "sales.html"; });
   $("cpSection").addEventListener("click", function (e) {
     var tg = e.target.closest("button[data-tg]");
     if (tg) { var k = tg.getAttribute("data-tg"); state.collapsed[k] = !isCollapsed(k, false); save(); renderCp(); return; }
