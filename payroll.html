@@ -116,7 +116,7 @@
 </head>
 <body>
 <main>
-  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html">Attendance</a><a href="payroll.html" aria-current="page">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
+  <nav class="topnav" aria-label="Pages"><strong>Guild Menu</strong><a href="index.html">Attendance</a><a href="payroll.html" aria-current="page">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
   <h1>Payroll and Combat Power</h1>
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
@@ -1678,7 +1678,13 @@
   $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });
 
   /* ---------- online connection ---------- */
+  /* Owner-only preview of what a normal member sees. It changes this tab's screen, not the account's permissions. */
+  var VIEWKEY = "bm.memberView";
+  function memberView() { try { return sessionStorage.getItem(VIEWKEY) === "1"; } catch (e) { return !!window.bmMemberView; } }
+  function setMemberView(on) { window.bmMemberView = on; try { sessionStorage.setItem(VIEWKEY, on ? "1" : ""); } catch (e) {} }
+  function viewBtn(on) { return ' <button class="ghost small" id="viewBtn" type="button">' + (on ? "Exit member view" : "View as member") + '</button>'; }
   function updateAuthBar() {
+    var realOwner = !!(curUser && BM.isAdmin(curUser.email) && BM.isOwner(curUser.email)), preview = realOwner && memberView();
     $("logLink").hidden = !isOwner;
     document.body.classList.toggle("readonly", !canEdit);
     $("saveNote").textContent = !CLOUD ? "The online setup is missing, so this page cannot load the data."
@@ -1687,12 +1693,13 @@
     if (!CLOUD) { bar.hidden = true; return; }
     bar.hidden = false;
     bar.innerHTML = curUser
-      ? '<span>' + (isOwner ? "Owner" : (canEdit ? "Admin" : "Signed in (not an admin)")) + ': ' + esc(curUser.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      ? '<span>' + (preview ? "Member view preview" : isOwner ? "Owner" : (canEdit ? "Admin" : "Signed in (not an admin)")) + ': ' + esc(curUser.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>' + (realOwner ? viewBtn(preview) : "")
       : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Admin sign in</button>';
   }
   $("authbar").addEventListener("click", function (e) {
     if (!cloud || !cloud.ready) { if (e.target.id === "signInBtn") showMsg("Still connecting. Try again in a moment."); return; }
     if (e.target.id === "signInBtn") BM.signIn(cloud, function (err) { showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + "."); });
+    if (e.target.id === "viewBtn") { setMemberView(!memberView()); onAuth(curUser); }
     if (e.target.id === "signOutBtn") BM.signOut(cloud);
   });
   function onRoster(snap) {
@@ -1717,8 +1724,10 @@
     curUser = user;
     canEdit = !!user && BM.isAdmin(user.email);
     isOwner = canEdit && BM.isOwner(user.email);
+    var preview = isOwner && memberView();
+    if (preview) canEdit = isOwner = false;
     updateAuthBar();
-    showMsg(user && !canEdit ? "This Google account is not on the admin list, so the page stays read-only." : "");
+    showMsg(user && !canEdit && !preview ? "This Google account is not on the admin list, so the page stays read-only." : "");
     renderAll();
   }
   function onError() { showMsg("Could not load the data from the online database. Check your connection and that the database rules are published."); }

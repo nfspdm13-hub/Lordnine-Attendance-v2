@@ -142,7 +142,7 @@
 </head>
 <body class="readonly">
 <main>
-  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html" aria-current="page">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
+  <nav class="topnav" aria-label="Pages"><strong>Guild Menu</strong><a href="index.html">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html" aria-current="page">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
   <h1>Sales</h1>
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
@@ -503,19 +503,26 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (!$("itemModal").hidden) closeItem(); if (!$("rcModal").hidden) closeReceipt(); } });
 
   /* ---------- sign-in and data ---------- */
+  /* Owner-only preview of what a normal member sees. It changes this tab's screen, not the account's permissions. */
+  var VIEWKEY = "bm.memberView";
+  function memberView() { try { return sessionStorage.getItem(VIEWKEY) === "1"; } catch (e) { return !!window.bmMemberView; } }
+  function setMemberView(on) { window.bmMemberView = on; try { sessionStorage.setItem(VIEWKEY, on ? "1" : ""); } catch (e) {} }
+  function viewBtn(on) { return ' <button class="ghost small" id="viewBtn" type="button">' + (on ? "Exit member view" : "View as member") + '</button>'; }
   function updateAuth() {
+    var realOwner = !!(user && BM.isOwner(user.email)), preview = realOwner && memberView();
     document.body.classList.toggle("readonly", !owner);
     $("logLink").hidden = !owner;
     var bar = $("authbar");
     if (!BM.configured()) { bar.hidden = true; return; }
     bar.hidden = false;
     bar.innerHTML = user
-      ? '<span>' + (owner ? "Owner" : "Signed in (view only)") + ': ' + esc(user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      ? '<span>' + (preview ? "Member view preview" : owner ? "Owner" : "Signed in (view only)") + ': ' + esc(user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>' + (realOwner ? viewBtn(preview) : "")
       : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Owner sign in</button>';
   }
   $("authbar").addEventListener("click", function (e) {
     if (!cloud || !cloud.ready) { showMsg("Still connecting. Try again in a moment."); return; }
     if (e.target.id === "signInBtn") BM.signIn(cloud, function (err) { showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + "."); });
+    if (e.target.id === "viewBtn") { setMemberView(!memberView()); onAuth(user); }
     if (e.target.id === "signOutBtn") BM.signOut(cloud);
   });
   function onRoster(snap) {
@@ -526,6 +533,7 @@
   }
   function onAuth(u) {
     user = u; owner = !!u && BM.isOwner(u.email);
+    if (memberView()) owner = false;
     if (!owner) { closeItem(); closeReceipt(); }
     updateAuth(); render();
   }

@@ -143,11 +143,16 @@
   .how ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
   .how li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   .how li span { display: block; font-size: .78rem; color: var(--muted); }
+  .how li { position: relative; overflow: hidden; font-weight: 700; border-top: 3px solid var(--c); background: linear-gradient(160deg, color-mix(in srgb, var(--c) 26%, var(--surface)), var(--surface) 70%); }
+  .how li span { color: var(--c); letter-spacing: .06em; text-transform: uppercase; }
+  .how li i { display: grid; place-items: center; width: 38px; height: 38px; margin-bottom: 8px; border-radius: 50%; background: var(--c); }
+  .how svg { width: 22px; height: 22px; fill: none; stroke: #06181c; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .how .s1 { --c: #ef7d72; } .how .s2 { --c: #e3b04b; } .how .s3 { --c: #4fc3d4; } .how .s4 { --c: #5cc98a; }
 </style>
 </head>
 <body>
 <main>
-  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html" aria-current="page">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
+  <nav class="topnav" aria-label="Pages"><strong>Guild Menu</strong><a href="index.html" aria-current="page">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
   <h1>Welcome BloodMoon member!</h1>
   <p class="sub">Attendance is calculated for the week you pick.</p>
   <div class="authbar" id="authbar" hidden></div>
@@ -182,10 +187,10 @@
   <section class="how" aria-labelledby="howTitle">
     <h2 id="howTitle">How attendance works</h2>
     <ol>
-      <li><span>01</span>Join the boss</li>
-      <li><span>02</span>Screenshot taken</li>
-      <li><span>03</span>Admin imports it</li>
-      <li><span>04</span>Check your %</li>
+      <li class="s1"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/></svg></i><span>Step 1</span>Join the boss</li>
+      <li class="s2"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg></i><span>Step 2</span>Screenshot taken</li>
+      <li class="s3"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 17v3h16v-3"/></svg></i><span>Step 3</span>Admin imports it</li>
+      <li class="s4"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg></i><span>Step 4</span>Check your %</li>
     </ol>
   </section>
   <div class="filterbar" role="group" aria-label="Filters">
@@ -1280,7 +1285,13 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
   }
   function showMsg(t) { $("cloudMsg").textContent = t || ""; $("cloudMsg").hidden = !t; }
 
+  /* Owner-only preview of what a normal member sees. It changes this tab's screen, not the account's permissions. */
+  var VIEWKEY = "bm.memberView";
+  function memberView() { try { return sessionStorage.getItem(VIEWKEY) === "1"; } catch (e) { return !!window.bmMemberView; } }
+  function setMemberView(on) { window.bmMemberView = on; try { sessionStorage.setItem(VIEWKEY, on ? "1" : ""); } catch (e) {} }
+  function viewBtn(on) { return ' <button class="ghost small" id="viewBtn" type="button">' + (on ? "Exit member view" : "View as member") + '</button>'; }
   function updateAuthBar() {
+    var realOwner = !!(cloud.user && BM.isOwner(cloud.user.email) && BM.isAdmin(cloud.user.email)), preview = realOwner && memberView();
     document.body.classList.toggle("readonly", !canEdit);
     $("saveNote").textContent = !CLOUD
       ? "Your data is saved in this browser on this device. Use Backup file once a week to keep a copy."
@@ -1290,7 +1301,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     bar.hidden = false;
     $("logLink").hidden = !(cloud.user && canEdit && BM.isOwner(cloud.user.email));
     bar.innerHTML = cloud.user
-      ? '<span>' + (canEdit ? "Admin" : "Signed in (not an admin)") + ': ' + esc(cloud.user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>'
+      ? '<span>' + (preview ? "Member view preview" : canEdit ? "Admin" : "Signed in (not an admin)") + ': ' + esc(cloud.user.email || "") + '</span> <button class="ghost small" id="signOutBtn" type="button">Sign out</button>' + (realOwner ? viewBtn(preview) : "")
       : '<span>Public view, read-only</span> <button class="ghost small" id="signInBtn" type="button">Admin sign in</button>';
   }
 
@@ -1393,8 +1404,10 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
   function onAuth(user) {
     cloud.user = user;
     canEdit = !!user && ADMIN_EMAILS.some(function (e) { return String(e).toLowerCase() === String(user.email || "").toLowerCase(); });
+    var preview = canEdit && BM.isOwner(user.email) && memberView();
+    if (preview) canEdit = false;
     updateAuthBar();
-    showMsg(user && !canEdit ? "This Google account is not on the admin list, so the page stays read-only." : "");
+    showMsg(user && !canEdit && !preview ? "This Google account is not on the admin list, so the page stays read-only." : "");
     rerender(); maybeSeed();
   }
 
@@ -1424,6 +1437,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
         showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + ".");
       });
     }
+    if (e.target.id === "viewBtn") { flushTicks(); setMemberView(!memberView()); onAuth(cloud.user); }
     if (e.target.id === "signOutBtn" && cloud.ready) cloud.authMod.signOut(cloud.auth);
   });
 
