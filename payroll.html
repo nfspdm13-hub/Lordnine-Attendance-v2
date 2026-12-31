@@ -129,6 +129,8 @@
   .cpscroll { overflow: auto; }
   .cpscroll thead th { position: sticky; top: 0; z-index: 2; }
   .cpscroll thead th.first { z-index: 3; }
+  #payroll.bare { background: none; border: 0; padding: 0; margin: 0; }
+  #payroll.bare > h2, #payroll.bare > #payBody { display: none; }
 </style>
 </head>
 <body>
@@ -153,6 +155,7 @@
     <div class="menuwrap">
       <button class="ghost" id="toolsBtn" type="button" aria-expanded="false" aria-controls="toolsMenu">Tools ▾</button>
       <div class="menu" id="toolsMenu" hidden>
+        <button class="adminonly" id="setBtn" type="button">Payroll settings</button>
         <button id="payCsv" type="button">Export payroll CSV</button>
       </div>
     </div>
@@ -183,6 +186,13 @@
     <h2>Payroll</h2>
     <div id="payBody">
     <p class="hint">El Sera and Kransia: the special dividends (top 10 and admins) come off the sales first, then the rest is split equally among eligible players. A top 10 player only gets a dividend if they meet the minimum attendance. With "move up" on, the next eligible player takes their place. Rift and Conquest: everything is split equally among eligible players, and Conquest is counted in Red Diamonds.</p>
+    <p class="hint" id="payNotePublic" role="status"></p>
+    <div id="payTypes"></div>
+    <div id="payAll"></div>
+    </div>
+    <div class="modal" id="setModal" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <div class="modalbox">
+        <h2 id="setTitle">Payroll settings</h2>
     <div class="controls adminonly" id="payTop">
       <div>
         <label for="payRate">USDT rate for this week (PHP per 1 USDT)</label>
@@ -192,7 +202,7 @@
       </div>
     </div>
     <details class="adminonly" id="paySettings" style="margin:10px 0">
-      <summary>Payroll settings (percentages, admins, minimum attendance)</summary>
+      <summary>Percentages, admins and minimum attendance</summary>
       <div class="controls" style="margin-top:8px">
         <div>
           <label for="cfgMin">Minimum attendance to share in the sales (%)</label>
@@ -231,8 +241,8 @@
       <div id="pmList" style="max-height:360px;overflow:auto"></div>
     </details>
     <p class="hint" id="payNote" role="status"></p>
-    <div id="payTypes"></div>
-    <div id="payAll"></div>
+        <div class="mActions"><button class="ghost" id="setClose" type="button">Close</button></div>
+      </div>
     </div>
   </section>
   <p class="stats" id="saveNote"></p>
@@ -724,9 +734,9 @@
 
   function renderPayTables(w) {
     var ctx = payCtx(w), msgs = [];
-    if (w && ctx.usdMissing) msgs.push(canEdit ? "Enter the USDT rate above to see the USDT view." : "The USDT rate has not been set for this week.");
+    if (w && ctx.usdMissing) msgs.push(canEdit ? "Enter the USDT rate in Tools, Payroll settings, to see the USDT view." : "The USDT rate has not been set for this week.");
     if (w && ctx.mode === "DEF" && !(ctx.rate > 0)) {
-      msgs.push(canEdit ? "Enter the USDT rate above so USDT members are shown in USDT. Until then everyone is shown in PHP."
+      msgs.push(canEdit ? "Enter the USDT rate in Tools, Payroll settings, so USDT members are shown in USDT. Until then everyone is shown in PHP."
         : "The USDT rate has not been set for this week, so everyone is shown in PHP.");
     }
     if (canEdit) {
@@ -739,6 +749,7 @@
       if (lost.length) msgs.push("Names not found in the player list, check the spelling: " + lost.join(", ") + ".");
     }
     $("payNote").textContent = msgs.join(" ");
+    $("payNotePublic").textContent = canEdit ? "" : msgs.join(" ");
     var results = TYPES.map(function (t, i) {
       var r = w ? computePayroll(w, t) : { rows: [], bosses: [], sales: 0, special: 0, pool: 0, eligibleCount: 0, share: 0, rem: 0, minAtt: 0, unit: typeCfg(t).unit, hasSpecial: typeCfg(t).special };
       renderTypeTable(i, w, ctx, r);
@@ -1193,7 +1204,8 @@
       return '<button type="button" data-tab="' + esc(k) + '" aria-pressed="' + (k === t) + '">' + esc(label) + '</button>';
     }).join("");
     $("cpSection").hidden = t !== "cp";
-    $("payroll").hidden = t === "cp";
+    /* the section stays in the page so the settings window can open from any tab */
+    $("payroll").classList.toggle("bare", t === "cp");
     Array.prototype.forEach.call($("payTypes").children, function (el, i) { el.hidden = TYPES[i] !== t; });
     $("payAll").hidden = t !== "totals";
     if (t === "cp") fitCp();
@@ -1208,6 +1220,11 @@
       box.style.maxHeight = (rows[14].getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop + 2) + "px";
     }
   }
+  function closeSettings() { $("setModal").hidden = true; }
+  $("setBtn").addEventListener("click", function () { $("setModal").hidden = false; $("setClose").focus(); });
+  $("setClose").addEventListener("click", closeSettings);
+  $("setModal").addEventListener("click", function (e) { if (e.target === $("setModal")) closeSettings(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSettings(); });
   $("payTabs").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-tab]");
     if (!b) return;
@@ -1716,7 +1733,7 @@
   });
   $("cpFile").addEventListener("change", function (e) { cpAddFiles(e.target.files); e.target.value = ""; });
   document.addEventListener("paste", function (e) {
-    if (!canEdit || !$("qrModal").hidden || !$("rcModal").hidden) return;
+    if (!canEdit || !$("setModal").hidden || !$("qrModal").hidden || !$("rcModal").hidden) return;
     if (payTab() !== "cp") return;
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
