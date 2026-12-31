@@ -112,6 +112,23 @@
   .topnav a { color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
   .topnav a:hover { background: var(--head); }
   .topnav a[aria-current] { background: var(--head); color: var(--accent); font-weight: 700; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .tabs button { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #06181c; font-weight: 700; }
+  .mainbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .menuwrap { position: relative; }
+  .menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: grid; min-width: 200px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .menu button { background: transparent; border: 0; color: var(--ink); text-align: left; padding: 8px 10px; }
+  .menu button:hover { background: var(--head); }
+  .menu button.danger { color: var(--low); border-top: 1px solid var(--line); border-radius: 0; }
+  .filterbar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; padding: 10px 12px; margin: 8px 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .fld { display: grid; gap: 3px; }
+  .fld label { font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .fld select { width: auto; max-width: 100%; padding: 6px 9px; }
+  .chk { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .cpscroll { overflow: auto; }
+  .cpscroll thead th { position: sticky; top: 0; z-index: 2; }
+  .cpscroll thead th.first { z-index: 3; }
 </style>
 </head>
 <body>
@@ -121,21 +138,28 @@
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
 
-  <div class="toolbar">
-    <label for="payWeek">Week</label>
-    <select id="payWeek"></select>
-    <label for="payCur">Show in</label>
-    <select id="payCur">
-      <option value="DEF">Default (each member's payment method)</option>
-      <option value="PHP">All in PHP (₱)</option>
-      <option value="USD">All in USDT</option>
-    </select>
-    <button class="ghost" id="payCsv" type="button">Export payroll CSV</button>
-    <button class="ghost" id="collapseAll" type="button">Collapse all</button>
-    <button class="ghost" id="expandAll" type="button">Expand all</button>
+  <div class="filterbar" role="group" aria-label="Filters">
+    <div class="fld"><label for="payWeek">Week</label><select id="payWeek"></select></div>
+    <div class="fld"><label for="payCur">Show in</label>
+      <select id="payCur">
+        <option value="DEF">Default (each member's payment method)</option>
+        <option value="PHP">All in PHP (₱)</option>
+        <option value="USD">All in USDT</option>
+      </select>
+    </div>
+  </div>
+  <div class="mainbar">
     <button id="doneBtn" type="button" hidden>Done (salary released)</button>
+    <div class="menuwrap">
+      <button class="ghost" id="toolsBtn" type="button" aria-expanded="false" aria-controls="toolsMenu">Tools ▾</button>
+      <div class="menu" id="toolsMenu" hidden>
+        <button id="payCsv" type="button">Export payroll CSV</button>
+      </div>
+    </div>
   </div>
   <p class="panel released" id="doneNote" role="status" hidden></p>
+
+  <div class="tabs" id="payTabs" role="group" aria-label="Section"></div>
 
   <section class="panel" id="cpSection">
     <h2 id="cpHead" style="margin:0 0 4px;font-size:1.25rem"></h2>
@@ -155,9 +179,9 @@
     </div>
   </section>
 
-  <section class="panel" id="payroll" style="margin-top:24px">
-    <h2><button class="ghost small tg" id="payTgMain" data-tg="payroll" aria-expanded="false" aria-label="Show Payroll">▸</button>Payroll</h2>
-    <div id="payBody" hidden>
+  <section class="panel" id="payroll">
+    <h2>Payroll</h2>
+    <div id="payBody">
     <p class="hint">El Sera and Kransia: the special dividends (top 10 and admins) come off the sales first, then the rest is split equally among eligible players. A top 10 player only gets a dividend if they meet the minimum attendance. With "move up" on, the next eligible player takes their place. Rift and Conquest: everything is split equally among eligible players, and Conquest is counted in Red Diamonds.</p>
     <div class="controls adminonly" id="payTop">
       <div>
@@ -329,7 +353,7 @@
     });
   }
   function save() {
-    try { localStorage.setItem(UIKEY, JSON.stringify({ payMode: state.payMode, collapsed: state.collapsed, week: payWeek, groupTypes: state.groupTypes })); } catch (e) {}
+    try { localStorage.setItem(UIKEY, JSON.stringify({ payMode: state.payMode, collapsed: state.collapsed, tab: state.tab, week: payWeek, groupTypes: state.groupTypes })); } catch (e) {}
     syncPayroll();
   }
 
@@ -718,9 +742,6 @@
     var results = TYPES.map(function (t, i) {
       var r = w ? computePayroll(w, t) : { rows: [], bosses: [], sales: 0, special: 0, pool: 0, eligibleCount: 0, share: 0, rem: 0, minAtt: 0, unit: typeCfg(t).unit, hasSpecial: typeCfg(t).special };
       renderTypeTable(i, w, ctx, r);
-      var c = isCollapsed("pay:" + t, false), bd = $("payBody" + i), tb = $("payTg" + i);
-      if (bd) bd.hidden = c;
-      if (tb) { tb.textContent = c ? "▸" : "▾"; tb.setAttribute("aria-expanded", String(!c)); }
       return r;
     });
     renderPayAll(w, ctx, results);
@@ -737,7 +758,7 @@
       $("payTypes").innerHTML = TYPES.map(function (t, i) {
         var tc = typeCfg(t), isRD = tc.unit === "RD", sel = "";
         if (tc.special) for (var k = 0; k < 10; k++) sel += '<label class="sel">Rank ' + (k + 1) + '<select data-rank="' + k + '" data-ti="' + i + '">' + opts + '</select></label>';
-        return '<section class="paytype"><h3><button class="ghost small tg" id="payTg' + i + '" data-tg="pay:' + esc(t) + '" aria-expanded="true" aria-label="Hide ' + esc(t) + '">▾</button>' + esc(t) + '<span class="meta" id="payMeta' + i + '"></span></h3><div id="payBody' + i + '">' +
+        return '<section class="paytype"><h3>' + esc(t) + '<span class="meta" id="payMeta' + i + '"></span></h3><div id="payBody' + i + '">' +
           '<div class="controls adminonly"><div><label for="paySales' + i + '">' + esc(t) + (isRD ? " Red Diamonds (RD)" : " sales (PHP)") + '</label>' +
           '<input id="paySales' + i + '" type="number" min="0" step="' + (isRD ? "1" : "any") + '" inputmode="decimal" placeholder="' + (isRD ? "0" : "0.00") + '" data-sales="' + i + '"></div>' +
           (tc.special ? '<div><div id="rankWrap' + i + '"><label>Top 10 players for ' + esc(t) + ' (in rank order)</label><div class="rankgrid" id="rankGrid' + i + '">' + sel + '</div></div><p class="hint" id="autoTop' + i + '" hidden></p></div>' : "") +
@@ -791,9 +812,6 @@
       : '<option value="">No weeks yet</option>';
     if (w) $("payWeek").value = w;
     $("payCur").value = state.payMode;
-    var pcol = isCollapsed("payroll", true);
-    $("payBody").hidden = pcol; $("payTgMain").textContent = pcol ? "▸" : "▾";
-    $("payTgMain").setAttribute("aria-expanded", String(!pcol)); $("payTgMain").setAttribute("aria-label", (pcol ? "Show" : "Hide") + " Payroll");
     var d = doneRec(w);
     $("doneBtn").hidden = !canEdit || !w || !loaded;
     $("doneBtn").textContent = d ? "Reopen week" : "Done (salary released)";
@@ -802,6 +820,7 @@
     if (d) $("doneNote").innerHTML = "<b>Salary released</b> for " + esc(weekLabel(w)) + " on " + esc(new Date(d.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })) + ". This week's payroll is final.";
     renderPayInputs(w);
     renderPayTables(w);
+    applyTab();
     renderMove();
     renderMethods(payWeekKey());
   }
@@ -1143,20 +1162,20 @@
       '<button id="cpSave" type="button">' + (cp.editing ? "Save changes" : "Save ranking for " + (w ? esc(weekLabel(w)) : "the week")) + '</button></div>';
   }
   function renderCp() {
-    var col = isCollapsed("cp", false);
-    $("cpHead").innerHTML = tgBtn("cp", "Combat power", col) + "Combat power ranking";
-    $("cpBody").hidden = col;
+    $("cpHead").textContent = "Combat power ranking";
+    $("cpBody").hidden = false;
     $("cpUpload").hidden = !canEdit || rankLocked(payWeekKey());
     renderCpRank();
   }
   function renderCpRank() {
+    setTimeout(fitCp, 0);
     var out = $("cpRank"), w = payWeekKey();
     if (!w) { out.innerHTML = '<div class="empty">Add a boss on the attendance page first. Rankings are saved per week.</div>'; return; }
     var list = rankedList(w);
     if (!list.length) { out.innerHTML = '<p class="hint" style="margin-top:12px">No combat power ranking is saved for ' + esc(weekLabel(w)) + ' yet.</p>'; return; }
     var lk = rankLocked(w), rec = state.power[w], when = rec && rec.ts ? new Date(rec.ts).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
     out.innerHTML = '<h3 style="margin:14px 0 6px;font-size:1.05rem">' + esc(weekLabel(w)) + '<span class="hint" style="margin-left:8px">' + list.length + ' players' + (when ? ' · saved ' + esc(when) : '') + (lk ? ' · locked' : '') + '</span></h3>' +
-      '<div class="wrap"><table><thead><tr><th>#</th><th class="first">Player (IGN)</th><th class="money">Combat power</th><th>El Sera attendance</th><th>Kransia attendance</th><th>Rift attendance (Y/N)</th><th>Conquest attendance (Y/N)</th></tr></thead><tbody>' +
+      '<div class="wrap cpscroll" tabindex="0" role="region" aria-label="Combat power ranking table"><table><thead><tr><th>#</th><th class="first">Player (IGN)</th><th class="money">Combat power</th><th>El Sera attendance</th><th>Kransia attendance</th><th>Rift attendance (Y/N)</th><th>Conquest attendance (Y/N)</th></tr></thead><tbody>' +
       list.map(function (x, i) {
         return '<tr' + (i === 10 ? ' class="cutoff"' : '') + '><td>' + (i + 1) + '</td><td class="first"><strong>' + esc(x.p.name) + '</strong></td><td class="money">' + x.cp.toLocaleString("en-US") + '</td>' +
           typeAttCell(x.p, w, "El Sera", false) + typeAttCell(x.p, w, "Kransia", false) + typeAttCell(x.p, w, "Rift", true) + typeAttCell(x.p, w, "Conquest", true) + '</tr>';
@@ -1165,7 +1184,50 @@
       (canEdit ? '<div class="mActions">' + (lk ? '' : '<button class="ghost" id="cpEdit" type="button">Edit this ranking</button><button class="ghost" id="cpDelete" type="button">Delete this week\'s ranking</button>') + (doneRec(w) ? '' : '<button class="ghost" id="cpLock" type="button">' + (lk ? 'Unlock ranking' : 'Lock ranking') + '</button>') + '</div>' : "") + (lk && canEdit ? '<p class="hint">' + (doneRec(w) ? 'Salary is released for this week. Reopen the week to change the ranking.' : 'This ranking is locked. Click Unlock ranking to edit, replace or delete it.') + '</p>' : "");
   }
 
-  function renderAll() { renderCp(); renderPayroll(); }
+  var PAY_TABS = ["cp"].concat(TYPES, ["totals"]);
+  function payTab() { return PAY_TABS.indexOf(state.tab) !== -1 ? state.tab : "cp"; }
+  function applyTab() {
+    var t = payTab();
+    $("payTabs").innerHTML = PAY_TABS.map(function (k) {
+      var label = k === "cp" ? "Combat power" : k === "totals" ? "Totals" : k;
+      return '<button type="button" data-tab="' + esc(k) + '" aria-pressed="' + (k === t) + '">' + esc(label) + '</button>';
+    }).join("");
+    $("cpSection").hidden = t !== "cp";
+    $("payroll").hidden = t === "cp";
+    Array.prototype.forEach.call($("payTypes").children, function (el, i) { el.hidden = TYPES[i] !== t; });
+    $("payAll").hidden = t !== "totals";
+    if (t === "cp") fitCp();
+  }
+  /* show 15 rows of the ranking and scroll for the rest */
+  function fitCp() {
+    var box = $("cpRank").querySelector(".cpscroll");
+    if (!box) return;
+    var rows = box.querySelectorAll("tbody tr");
+    box.style.maxHeight = "";
+    if (rows.length > 15 && rows[14].offsetHeight) {
+      box.style.maxHeight = (rows[14].getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop + 2) + "px";
+    }
+  }
+  $("payTabs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]");
+    if (!b) return;
+    state.tab = b.getAttribute("data-tab"); save(); renderAll();
+  });
+  window.addEventListener("resize", function () { if (payTab() === "cp") fitCp(); });
+  function closeTools() { $("toolsMenu").hidden = true; $("toolsBtn").setAttribute("aria-expanded", "false"); }
+  $("toolsBtn").addEventListener("click", function () {
+    var open = $("toolsMenu").hidden;
+    $("toolsMenu").hidden = !open; $("toolsBtn").setAttribute("aria-expanded", String(open));
+  });
+  $("toolsMenu").addEventListener("click", function (e) { if (e.target.closest("button")) closeTools(); });
+  document.addEventListener("click", function (e) { if (!e.target.closest(".menuwrap")) closeTools(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeTools(); });
+  function renderAll() {
+    var old = $("cpRank").querySelector(".cpscroll"), y = old ? old.scrollTop : 0;
+    renderCp(); renderPayroll(); applyTab();
+    var box = $("cpRank").querySelector(".cpscroll");
+    if (box) box.scrollTop = y;
+  }
 
   /* ---------- changelog (only the owner can read it) and the owner-only admin percentages ---------- */
   var focusVals = {};
@@ -1654,7 +1716,8 @@
   });
   $("cpFile").addEventListener("change", function (e) { cpAddFiles(e.target.files); e.target.value = ""; });
   document.addEventListener("paste", function (e) {
-    if (!canEdit || isCollapsed("cp", false) || !$("qrModal").hidden || !$("rcModal").hidden) return;
+    if (!canEdit || !$("qrModal").hidden || !$("rcModal").hidden) return;
+    if (payTab() !== "cp") return;
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
@@ -1668,14 +1731,6 @@
     $("cpDrop").addEventListener(ev, function (e) { e.preventDefault(); $("cpDrop").classList.remove("over"); });
   });
   $("cpDrop").addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) cpAddFiles(e.dataTransfer.files); });
-
-  function setAllCollapsed(v) {
-    ["cp", "payroll"].concat(TYPES.map(function (t) { return "pay:" + t; }), POC_GROUPS.map(function (g) { return "payAll:" + g.key; }))
-      .forEach(function (k) { state.collapsed[k] = v; });
-    save(); renderAll();
-  }
-  $("collapseAll").addEventListener("click", function () { setAllCollapsed(true); });
-  $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });
 
   /* ---------- online connection ---------- */
   /* Owner-only preview of what a normal member sees. It changes this tab's screen, not the account's permissions. */
@@ -1734,7 +1789,7 @@
 
   try {
     var u = JSON.parse(localStorage.getItem(UIKEY));
-    if (u) { state.payMode = u.payMode || "DEF"; state.collapsed = u.collapsed || {}; payWeek = u.week || null; state.groupTypes = Array.isArray(u.groupTypes) ? u.groupTypes : null; }
+    if (u) { state.payMode = u.payMode || "DEF"; state.collapsed = u.collapsed || {}; state.tab = u.tab; payWeek = u.week || null; state.groupTypes = Array.isArray(u.groupTypes) ? u.groupTypes : null; }
   } catch (e) {}
   migrate();
   updateAuthBar();
