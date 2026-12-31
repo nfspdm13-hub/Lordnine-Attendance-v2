@@ -138,6 +138,11 @@
   .menu button:disabled { opacity: .45; cursor: default; }
   .menu button.danger { color: var(--low); border-top: 1px solid var(--line); border-radius: 0; }
   #bossMenu { position: fixed; top: 0; left: 0; }
+  .how { margin: 0 0 16px; }
+  .how h2 { font-size: 1.1rem; margin: 0 0 8px; }
+  .how ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+  .how li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .how li span { display: block; font-size: .78rem; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -174,6 +179,15 @@
   </div>
   </details>
 
+  <section class="how" aria-labelledby="howTitle">
+    <h2 id="howTitle">How attendance works</h2>
+    <ol>
+      <li><span>01</span>Join the boss</li>
+      <li><span>02</span>Screenshot taken</li>
+      <li><span>03</span>Admin imports it</li>
+      <li><span>04</span>Check your %</li>
+    </ol>
+  </section>
   <div class="filterbar" role="group" aria-label="Filters">
     <div class="fld"><label for="week">Week</label><select id="week"></select></div>
     <div class="fld grow"><label for="search">Search</label><input id="search" type="text" placeholder="Search player" aria-label="Search player"></div>
@@ -430,7 +444,7 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     if (CLOUD && n) h += '<button class="ghost small" data-act="viewShot" data-id="' + b.id + '">' + (n > 1 ? "View screenshots (" + n + ")" : "View screenshot") + '</button> ';
     if (!canEdit) return h;
     if (state.locked && !CLOUD) return h;
-    return h + '<button class="ghost small" type="button" data-menu="' + b.id + '" aria-expanded="false" aria-label="Actions for ' + esc(b.name) + '">⋯</button>';
+    return h + '<button class="ghost small" type="button" data-menu="' + b.id + '" aria-expanded="false" aria-label="Manage ' + esc(b.name) + '">Manage ▾</button>';
   }
   function playerButtons(p) {
     if (!canEdit || state.locked) return "";
