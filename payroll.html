@@ -107,12 +107,17 @@
   button { color: #06181c; }
   body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background: linear-gradient(rgba(8,16,20,.68), rgba(8,16,20,.68)), url("background.jpg") center / cover no-repeat; }
+  .topnav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .topnav strong { margin-right: auto; padding: 4px 6px; }
+  .topnav a { color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
+  .topnav a:hover { background: var(--head); }
+  .topnav a[aria-current] { background: var(--head); color: var(--accent); font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
+  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html">Attendance</a><a href="payroll.html" aria-current="page">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
   <h1>Payroll and Combat Power</h1>
-  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button> <button class="ghost" id="salesLink" type="button">Sales</button></p>
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
 
@@ -1560,8 +1565,6 @@
   $("pmSearch").addEventListener("input", function (e) { e.stopPropagation(); renderMethods(payWeekKey()); });
 
   /* ---------- events ---------- */
-  $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
-  $("salesLink").addEventListener("click", function () { window.location.href = "sales.html"; });
   $("cpSection").addEventListener("click", function (e) {
     var tg = e.target.closest("button[data-tg]");
     if (tg) { var k = tg.getAttribute("data-tg"); state.collapsed[k] = !isCollapsed(k, false); save(); renderCp(); return; }
@@ -1676,6 +1679,7 @@
 
   /* ---------- online connection ---------- */
   function updateAuthBar() {
+    $("logLink").hidden = !isOwner;
     document.body.classList.toggle("readonly", !canEdit);
     $("saveNote").textContent = !CLOUD ? "The online setup is missing, so this page cannot load the data."
       : (canEdit ? "Changes are saved online and are visible to everyone with the link." : "This page is public and read-only.");

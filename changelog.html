@@ -104,12 +104,17 @@
   td.left, th.left { text-align: left; }
   td.txt { white-space: normal; min-width: 260px; }
   [hidden] { display: none !important; }
+  .topnav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .topnav strong { margin-right: auto; padding: 4px 6px; }
+  .topnav a { color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
+  .topnav a:hover { background: var(--head); }
+  .topnav a[aria-current] { background: var(--head); color: var(--accent); font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
+  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" aria-current="page">Changelog</a></nav>
   <h1>Changelog</h1>
-  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button> <button class="ghost" id="payLink" type="button">Payroll and combat power</button></p>
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
   <div class="panel" id="gate" hidden>This page is only for the owner. Sign in with the owner's Google account to see the changelog.</div>
@@ -194,8 +199,6 @@
     if (e.target.id === "signInBtn") BM.signIn(cloud, function (err) { showMsg("Sign-in failed" + (err && err.code ? " (" + err.code + ")" : "") + "."); });
     if (e.target.id === "signOutBtn") BM.signOut(cloud);
   });
-  $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
-  $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
   $("chips").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-area]");
     if (b) { area = b.getAttribute("data-area"); render(); }

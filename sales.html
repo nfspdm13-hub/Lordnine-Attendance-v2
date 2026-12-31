@@ -133,12 +133,17 @@
   .agroup { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
   .agroup button { padding: 6px 11px; }
   @media (max-width: 600px) { td.name { min-width: 110px; } th, td { padding: 7px 6px; font-size: .85rem; } .fld { flex: 1 1 100%; } .fld select { width: 100%; } .st { white-space: normal; } }
+  .topnav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .topnav strong { margin-right: auto; padding: 4px 6px; }
+  .topnav a { color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
+  .topnav a:hover { background: var(--head); }
+  .topnav a[aria-current] { background: var(--head); color: var(--accent); font-weight: 700; }
 </style>
 </head>
 <body class="readonly">
 <main>
+  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html" aria-current="page">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
   <h1>Sales</h1>
-  <p class="sub"><button class="ghost" id="backLink" type="button">← Back to attendance</button> <button class="ghost" id="payLink" type="button">Payroll and combat power</button></p>
   <div class="authbar" id="authbar" hidden></div>
   <p class="hint" id="cloudMsg" role="status" hidden></p>
 
@@ -495,13 +500,12 @@
   });
   ["fWeek", "fSale", "fStatus"].forEach(function (id) { $(id).addEventListener("change", render); });
   $("q").addEventListener("input", render);
-  $("backLink").addEventListener("click", function () { window.location.href = "index.html"; });
-  $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (!$("itemModal").hidden) closeItem(); if (!$("rcModal").hidden) closeReceipt(); } });
 
   /* ---------- sign-in and data ---------- */
   function updateAuth() {
     document.body.classList.toggle("readonly", !owner);
+    $("logLink").hidden = !owner;
     var bar = $("authbar");
     if (!BM.configured()) { bar.hidden = true; return; }
     bar.hidden = false;

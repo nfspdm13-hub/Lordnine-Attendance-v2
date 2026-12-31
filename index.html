@@ -121,10 +121,28 @@
   button { color: #06181c; }
   body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background: linear-gradient(rgba(8,16,20,.68), rgba(8,16,20,.68)), url("background.jpg") center / cover no-repeat; }
+  .topnav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px; margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .topnav strong { margin-right: auto; padding: 4px 6px; }
+  .topnav a { color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: 6px; }
+  .topnav a:hover { background: var(--head); }
+  .topnav a[aria-current] { background: var(--head); color: var(--accent); font-weight: 700; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+  .tabs button { background: var(--surface); color: var(--ink); border-color: var(--line); }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #06181c; font-weight: 700; }
+  .morerow { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; border-top: 1px solid var(--line); padding-top: 10px; }
+  .mainbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+  .menuwrap { position: relative; }
+  .menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: grid; min-width: 210px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .menu button { background: transparent; border: 0; color: var(--ink); text-align: left; padding: 8px 10px; }
+  .menu button:hover:not(:disabled) { background: var(--head); }
+  .menu button:disabled { opacity: .45; cursor: default; }
+  .menu button.danger { color: var(--low); border-top: 1px solid var(--line); border-radius: 0; }
+  #bossMenu { position: fixed; top: 0; left: 0; }
 </style>
 </head>
 <body>
 <main>
+  <nav class="topnav" aria-label="Pages"><strong>BloodMoon</strong><a href="index.html" aria-current="page">Attendance</a><a href="payroll.html">Payroll</a><a href="sales.html">Sales</a><a href="changelog.html" id="logLink" hidden>Changelog</a></nav>
   <h1>Welcome BloodMoon member!</h1>
   <p class="sub">Attendance is calculated for the week you pick.</p>
   <div class="authbar" id="authbar" hidden></div>
@@ -158,20 +176,6 @@
 
   <div class="filterbar" role="group" aria-label="Filters">
     <div class="fld"><label for="week">Week</label><select id="week"></select></div>
-    <div class="fld adminonly"><label for="weekStart">Week starts on</label>
-      <select id="weekStart">
-        <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
-        <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
-        <option value="0">Sunday</option>
-      </select>
-    </div>
-    <div class="fld"><label for="typeFilter">Boss type</label><select id="typeFilter"></select></div>
-    <div class="fld"><label for="view">Layout</label>
-      <select id="view">
-        <option value="bosses">Bosses as rows</option>
-        <option value="players">Players as rows</option>
-      </select>
-    </div>
     <div class="fld grow"><label for="search">Search</label><input id="search" type="text" placeholder="Search player" aria-label="Search player"></div>
     <div class="fld"><label for="sort">Sort</label>
       <select id="sort" aria-label="Sort players">
@@ -179,6 +183,21 @@
         <option value="name">Name A–Z</option>
         <option value="pctDesc" selected>Highest attendance</option>
         <option value="pctAsc">Lowest attendance</option>
+      </select>
+    </div>
+    <button class="ghost" id="moreBtn" type="button" aria-expanded="false" aria-controls="moreRow">More filters</button>
+    <div class="morerow" id="moreRow" hidden>
+    <div class="fld adminonly"><label for="weekStart">Week starts on</label>
+      <select id="weekStart">
+        <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+        <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
+        <option value="0">Sunday</option>
+      </select>
+    </div>
+    <div class="fld"><label for="view">Layout</label>
+      <select id="view">
+        <option value="bosses">Bosses as rows</option>
+        <option value="players">Players as rows</option>
       </select>
     </div>
     <div class="fld"><label for="attFilter">Attendance</label>
@@ -192,36 +211,28 @@
       </select>
     </div>
     <label class="chk"><input type="checkbox" id="hideZero"> Hide 0%</label>
-    <span class="fsp"></span>
-    <button class="ghost small" id="collapseAll" type="button">Collapse all</button>
-    <button class="ghost small" id="expandAll" type="button">Expand all</button>
+    </div>
   </div>
-  <div class="actionbar">
-    <div class="agroup" role="group" aria-label="Pages and lock">
-      <button id="payLink" type="button">Payroll and combat power →</button>
-      <button class="ghost" id="salesLink" type="button">Sales →</button>
-      <button class="ghost adminonly" id="lockBtn" type="button">Lock attendance</button>
-      <button class="ghost" id="logLink" type="button" hidden>Changelog</button>
+  <div class="mainbar">
+    <button class="adminonly" id="importBtn" type="button">Import screenshots</button>
+    <div class="menuwrap">
+      <button class="ghost" id="toolsBtn" type="button" aria-expanded="false" aria-controls="toolsMenu">Tools ▾</button>
+      <div class="menu" id="toolsMenu" hidden>
+        <button class="adminonly" id="lockBtn" type="button">Lock attendance</button>
+        <button id="exportCsv" type="button">Export CSV</button>
+        <button class="adminonly" id="backup" type="button">Backup file</button>
+        <button class="adminonly" id="restoreBtn" type="button">Restore backup</button>
+        <button class="adminonly danger" id="reset" type="button">Delete all data</button>
+      </div>
     </div>
-    <div class="agroup" role="group" aria-label="Data tools">
-      <button class="ghost adminonly" id="importBtn" type="button">Import screenshots</button>
-      <button class="ghost" id="exportCsv" type="button">Export CSV</button>
-      <button class="ghost adminonly" id="backup" type="button">Backup file</button>
-      <button class="ghost adminonly" id="restoreBtn" type="button">Restore backup</button>
-      <input id="restoreFile" type="file" accept="application/json" hidden>
-    </div>
+    <input id="restoreFile" type="file" accept="application/json" hidden>
   </div>
   <p class="stats" id="stats"></p>
   <p class="hint adminonly" id="lockNote" hidden>Attendance is locked. Click "Unlock attendance" to add or change bosses, dates, players and tick boxes.</p>
 
+  <div class="tabs" id="typeTabs" role="group" aria-label="Boss type"></div>
   <div id="tableWrap"></div>
-
-
-  <details style="margin-top:16px" class="panel adminonly">
-    <summary>Reset everything</summary>
-    <p class="stats">This deletes all players, bosses and check marks in this browser.</p>
-    <button class="ghost" id="reset" type="button">Delete all data</button>
-  </details>
+  <div class="menu" id="bossMenu" hidden></div>
   <p class="stats" id="saveNote"></p>
 </main>
 
@@ -403,9 +414,6 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
 
   /* ---------- Rendering ---------- */
   function isCollapsed(key, def) { return state.collapsed && key in state.collapsed ? !!state.collapsed[key] : !!def; }
-  function tgBtn(key, label, col) {
-    return '<button class="ghost small tg" data-tg="' + key + '" aria-expanded="' + (!col) + '" aria-label="' + (col ? "Show " : "Hide ") + esc(label) + '">' + (col ? "▸" : "▾") + '</button>';
-  }
   function lockedMsg() { window.alert('Attendance is locked. Click "Unlock attendance" first to make changes.'); }
   function applyLockUI() {
     var lk = !!state.locked;
@@ -421,11 +429,8 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     var h = "", n = shotIdsOf(b).length;
     if (CLOUD && n) h += '<button class="ghost small" data-act="viewShot" data-id="' + b.id + '">' + (n > 1 ? "View screenshots (" + n + ")" : "View screenshot") + '</button> ';
     if (!canEdit) return h;
-    var shotAdd = CLOUD ? '<button class="ghost small" data-act="addShot" data-id="' + b.id + '">Add screenshots</button> ' : "";
-    if (state.locked) return h + shotAdd;
-    return h + '<button class="ghost small" data-act="import" data-id="' + b.id + '">Import screenshots</button> ' + shotAdd +
-      '<button class="ghost small" data-act="editBoss" data-id="' + b.id + '">Edit</button> ' +
-      '<button class="ghost small" data-act="delBoss" data-id="' + b.id + '" aria-label="Delete boss ' + esc(b.name) + '">✕</button>';
+    if (state.locked && !CLOUD) return h;
+    return h + '<button class="ghost small" type="button" data-menu="' + b.id + '" aria-expanded="false" aria-label="Actions for ' + esc(b.name) + '">⋯</button>';
   }
   function playerButtons(p) {
     if (!canEdit || state.locked) return "";
@@ -449,7 +454,6 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     $("week").value = currentWeek();
     $("weekStart").value = String(state.weekStart);
     $("view").value = state.view;
-    $("typeFilter").value = state.typeFilter;
   }
 
   function buildTable(bosses, players) {
@@ -491,25 +495,38 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     $("addPanel").open = !isCollapsed("add", !!(state.players.length && state.bosses.length));
     $("hideZero").checked = !!state.hideZero;
     var root = $("tableWrap");
+    closeBossMenu();
+    renderMoreBtn();
+    var active = activeType();
+    $("typeTabs").innerHTML = TYPES.map(function (t) {
+      return '<button type="button" data-type="' + t + '" aria-pressed="' + (t === active) + '">' + t + ' (' + shownBosses(t).length + ')</button>';
+    }).join("");
     if (!state.players.length || !state.bosses.length) {
       var emptyMsg = (CLOUD && !cloud.loaded) ? "Loading attendance…" : (canEdit ? "Add at least one player and one boss to start tracking. Open \"Add players or bosses\" above." : "No attendance has been posted yet.");
       root.innerHTML = '<div class="wrap"><div class="empty">' + emptyMsg + '</div></div>';
       $("stats").textContent = state.players.length + " players · " + state.bosses.length + " bosses";
       return;
     }
-    var types = state.typeFilter === "all" ? TYPES : [state.typeFilter];
-    root.innerHTML = types.map(function (t) {
-      var bosses = shownBosses(t);
-      var players = visiblePlayers(bosses);
-      var avg = state.players.length ? state.players.reduce(function (s, p) { return s + pct(p, bosses); }, 0) / state.players.length : 0;
-      var zeroN = state.hideZero ? state.players.filter(function (p) { return attended(p, bosses) === 0; }).length : 0;
-      var meta = bosses.length ? bosses.length + ' bosses · average attendance ' + avg.toFixed(1) + '%' + (zeroN ? ' · ' + zeroN + ' players at 0% hidden' : '') : '';
-      var tkey = "att:" + t, tcol = isCollapsed(tkey, false);
-      return '<section class="typeblock"><h2>' + tgBtn(tkey, t, tcol) + t + '<span class="meta">' + meta + '</span></h2>' + (tcol ? "" : '<div class="wrap">') +
-        (tcol ? "" : bosses.length ? (players.length ? buildTable(bosses, players) : '<div class="empty">No players match this filter.</div>') : '<div class="empty">No ' + t + ' bosses in this week.</div>') +
-        (tcol ? "" : '</div>') + '</section>';
-    }).join("");
-    $("stats").textContent = weekLabel(currentWeek()) + " · " + state.players.length + " players";
+    var bosses = shownBosses(active);
+    var players = visiblePlayers(bosses);
+    var avg = state.players.length ? state.players.reduce(function (s, p) { return s + pct(p, bosses); }, 0) / state.players.length : 0;
+    var zeroN = state.hideZero ? state.players.filter(function (p) { return attended(p, bosses) === 0; }).length : 0;
+    root.innerHTML = '<div class="wrap">' +
+      (bosses.length ? (players.length ? buildTable(bosses, players) : '<div class="empty">No players match this filter.</div>') : '<div class="empty">No ' + active + ' bosses in this week.</div>') +
+      '</div>';
+    $("stats").textContent = weekLabel(currentWeek()) + " · " + state.players.length + " players" +
+      (bosses.length ? " · " + bosses.length + " " + active + " bosses · average attendance " + avg.toFixed(1) + "%" : "") +
+      (bosses.length && zeroN ? " · " + zeroN + " players at 0% hidden" : "");
+  }
+
+  function activeType() {
+    if (TYPES.indexOf(state.typeFilter) !== -1) return state.typeFilter;
+    return TYPES.filter(function (t) { return shownBosses(t).length; })[0] || TYPES[0];
+  }
+  function renderMoreBtn() {
+    var open = !$("moreRow").hidden, n = ($("attFilter").value !== "all" ? 1 : 0) + (state.hideZero ? 1 : 0);
+    $("moreBtn").textContent = (open ? "Fewer filters" : "More filters") + (n ? " (" + n + " on)" : "");
+    $("moreBtn").setAttribute("aria-expanded", String(open));
   }
 
   function rerender() {
@@ -578,11 +595,13 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
   });
 
   $("tableWrap").addEventListener("click", function (e) {
-    var tg = e.target.closest("button[data-tg]");
-    if (tg) { var tk = tg.getAttribute("data-tg"); state.collapsed[tk] = !isCollapsed(tk, false); save(); rerender(); return; }
+    var m = e.target.closest("button[data-menu]");
+    if (m) { openBossMenu(m); return; }
     var b = e.target.closest("button[data-act]");
-    if (!b) return;
-    var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
+    if (b) bossAction(b.getAttribute("data-act"), b.getAttribute("data-id"));
+  });
+
+  function bossAction(act, id) {
     if (state.locked && act !== "viewShot" && act !== "addShot") { lockedMsg(); return; }
     if (act === "import") { openImport(id); return; }
     if (act === "viewShot") { openShot(id); return; }
@@ -622,7 +641,54 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
       if (diffs.length) logChange("Attendance", "Edited boss \"" + before.name + "\": " + diffs.join("; "));
     }
     save(); rerender();
+  }
+
+  /* ---------- Menus ---------- */
+  var menuBtn = null;
+  function closeBossMenu() {
+    $("bossMenu").hidden = true;
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+    menuBtn = null;
+  }
+  function openBossMenu(btn) {
+    var same = menuBtn === btn, id = btn.getAttribute("data-menu"), menu = $("bossMenu");
+    closeBossMenu(); closeTools();
+    if (same) return;
+    function item(act, label, cls) { return '<button type="button" data-act="' + act + '" data-id="' + id + '"' + (cls ? ' class="' + cls + '"' : "") + '>' + label + '</button>'; }
+    menu.innerHTML = (state.locked ? "" : item("import", "Import screenshots")) + (CLOUD ? item("addShot", "Add screenshots") : "") +
+      (state.locked ? "" : item("editBoss", "Edit boss") + item("delBoss", "Delete boss", "danger"));
+    menu.hidden = false;
+    var r = btn.getBoundingClientRect(), h = menu.offsetHeight, w = menu.offsetWidth;
+    menu.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+    menuBtn = btn; btn.setAttribute("aria-expanded", "true");
+  }
+  function closeTools() { $("toolsMenu").hidden = true; $("toolsBtn").setAttribute("aria-expanded", "false"); }
+  $("bossMenu").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]");
+    if (!b) return;
+    closeBossMenu();
+    bossAction(b.getAttribute("data-act"), b.getAttribute("data-id"));
   });
+  $("toolsBtn").addEventListener("click", function () {
+    var open = $("toolsMenu").hidden;
+    closeBossMenu();
+    $("toolsMenu").hidden = !open; $("toolsBtn").setAttribute("aria-expanded", String(open));
+  });
+  $("toolsMenu").addEventListener("click", function (e) { if (e.target.closest("button")) closeTools(); });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".menuwrap")) closeTools();
+    if (!e.target.closest("#bossMenu") && !e.target.closest("button[data-menu]")) closeBossMenu();
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeTools(); closeBossMenu(); } });
+  window.addEventListener("scroll", closeBossMenu, true);
+  window.addEventListener("resize", closeBossMenu);
+  $("typeTabs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-type]");
+    if (!b) return;
+    state.typeFilter = b.getAttribute("data-type"); save(); render();
+  });
+  $("moreBtn").addEventListener("click", function () { $("moreRow").hidden = !$("moreRow").hidden; renderMoreBtn(); });
 
   $("week").addEventListener("change", function () { state.week = $("week").value; save(); render(); });
   $("weekStart").addEventListener("change", function () {
@@ -630,7 +696,6 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     logChange("Settings", "Changed the first day of the week to " + $("weekStart").options[$("weekStart").selectedIndex].text);
     save(); render();
   });
-  $("typeFilter").addEventListener("change", function () { state.typeFilter = $("typeFilter").value; save(); render(); });
   $("view").addEventListener("change", function () { state.view = $("view").value; save(); render(); });
   $("search").addEventListener("input", render);
   $("sort").addEventListener("change", render);
@@ -649,9 +714,8 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
   }
   $("exportCsv").addEventListener("click", function () {
     function q(s) { return '"' + String(s).replace(/"/g, '""') + '"'; }
-    var types = state.typeFilter === "all" ? TYPES : [state.typeFilter];
     var rows = [];
-    types.forEach(function (t) {
+    TYPES.forEach(function (t) {
       var bosses = shownBosses(t);
       if (!bosses.length) return;
       rows.push(q(t));
@@ -728,16 +792,6 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
     logChange("Attendance", state.locked ? "Locked attendance" : "Unlocked attendance");
     save(); render();
   });
-  function setAllCollapsed(v) {
-    TYPES.map(function (t) { return "att:" + t; }).concat(["add"])
-      .forEach(function (k) { state.collapsed[k] = v; });
-    save(); render();
-  }
-  $("payLink").addEventListener("click", function () { window.location.href = "payroll.html"; });
-  $("salesLink").addEventListener("click", function () { window.location.href = "sales.html"; });
-  $("logLink").addEventListener("click", function () { window.location.href = "changelog.html"; });
-  $("collapseAll").addEventListener("click", function () { setAllCollapsed(true); });
-  $("expandAll").addEventListener("click", function () { setAllCollapsed(false); });
   $("addPanel").addEventListener("toggle", function () {
     var c = !$("addPanel").open;
     if (isCollapsed("add", !!(state.players.length && state.bosses.length)) !== c) { state.collapsed.add = c; save(); }
@@ -1360,7 +1414,6 @@ var FIREBASE_CONFIG = BM.FIREBASE_CONFIG, ADMIN_EMAILS = BM.ADMIN_EMAILS;
   });
 
   $("bossType").innerHTML = TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join("");
-  $("typeFilter").innerHTML = '<option value="all">All types</option>' + TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join("");
   load();
   $("bossDate").value = iso(new Date());
   updateAuthBar();
